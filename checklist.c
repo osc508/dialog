@@ -156,7 +156,7 @@ describe(ALL_DATA * data,
 	DLG_A11Y *current = NULL;
 	int i;
 
-	list->labelled_by[0] = "prompt";
+	list->labelled_by[0] = dlg_a11y_key("prompt");
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;
 	    DLG_A11Y *item = dlg_a11y_item(list,

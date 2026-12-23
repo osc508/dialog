@@ -156,7 +156,7 @@ describe(ALL_DATA * data,
 	DLG_A11Y *current = NULL;
 	int i;
 
-	tree->labelled_by[0] = "prompt";
+	tree->labelled_by[0] = dlg_a11y_key("prompt");
 	tree->multiselectable = data->is_check;
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;

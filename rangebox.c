@@ -167,7 +167,7 @@ describe(VALUE * data,
     if (top != NULL) {
 	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_SLIDER, "slider", -1);
 
-	slider->labelled_by[0] = "prompt";
+	slider->labelled_by[0] = dlg_a11y_key("prompt");
 	osc508_set_number(slider, data->current, data->min_value, data->max_value);
 	osc508_set_step(slider, 1);
 	dlg_a11y_steps(slider, DLGK_ITEM_NEXT, DLGK_ITEM_PREV);

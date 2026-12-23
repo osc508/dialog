@@ -61,6 +61,7 @@ typedef struct {
 struct _dlg_a11y_tree {
     struct osc508_tree *tree;
     WINDOW *win;
+    int widget;			/* tells it from others, see dlg_a11y_key() */
     PART *parts;
     int used;
     int size;
@@ -223,12 +224,25 @@ dlg_a11y_text(const char *string)
     return result;
 }
 
+/*
+ * The key of a part of the widget which is being described.  Each widget has
+ * keys of its own.  Otherwise a button would seem to be the one of the previous
+ * widget with a new label, and nobody would hear that there is a new widget.
+ */
+const char *
+dlg_a11y_key(const char *name)
+{
+    return ((making->widget == 0)
+	    ? osc508_text(making->tree, "%s", name)
+	    : osc508_text(making->tree, "%d.%s", making->widget, name));
+}
+
 DLG_A11Y *
 dlg_a11y_add(DLG_A11Y * parent, enum osc508_role role, const char *name, int index)
 {
-    const char *key = ((index < 0)
-		       ? osc508_text(making->tree, "%s", name)
-		       : osc508_text(making->tree, "%s:%d", name, index));
+    const char *key = dlg_a11y_key((index < 0)
+				   ? name
+				   : osc508_text(making->tree, "%s:%d", name, index));
     PART *part;
 
     if (making->used >= making->size) {
@@ -266,6 +280,7 @@ add_text(DLG_A11Y * parent, const char *name, int index, const char *string)
 DLG_A11Y *
 dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char *prompt)
 {
+    static int widgets = 0;
     DLG_A11Y *root;
     DLG_A11Y *result;
     int names = 0;
@@ -282,10 +297,14 @@ dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char
     root = dlg_a11y_add(NULL, OSC508_GENERIC, "screen", -1);
     (void) add_text(root, "backtitle", -1, dialog_vars.backtitle);
 
+    /* all widgets share what is above */
+    making->widget = ((shown != NULL && shown->win == win)
+		      ? shown->widget
+		      : ++widgets);
     result = dlg_a11y_add(root, role, "dialog", -1);
     dlg_a11y_bounds(result, win, 0, 0, getmaxy(win), getmaxx(win));
     if (add_text(result, "title", -1, title) != NULL)
-	result->labelled_by[names++] = "title";
+	result->labelled_by[names++] = dlg_a11y_key("title");
 
     if (role == OSC508_ALERTDIALOG) {
 	result->description = dlg_a11y_text(prompt);
@@ -304,7 +323,7 @@ dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char
 	    free(copy);
 	}
     } else if (add_text(result, "prompt", -1, prompt) != NULL) {
-	result->labelled_by[names++] = "prompt";
+	result->labelled_by[names++] = dlg_a11y_key("prompt");
     }
     if (names == 0)
 	result->label = dlg_a11y_text(dialog_vars.backtitle);
@@ -466,13 +485,13 @@ dlg_a11y_lines(DLG_A11Y * parent, WINDOW *win, int rows, bool changes)
 		hash = ((hash * 33) ^ UCH(*s)) & 0xffffffffUL;
 	    do {
 		sprintf(name, "line:%lx:%d", hash, copy++);
-	    } while (find_part(making, NULL, name) != NULL);
+	    } while (find_part(making, NULL, dlg_a11y_key(name)) != NULL);
 
 	    node = dlg_a11y_add(parent, OSC508_TEXT, name, -1);
 	    node->label = label;
 	    dlg_a11y_bounds(node, win, row, 0, 1, cols);
 	    if (changes && shown != NULL && shown->win == making->win
-		&& find_part(shown, NULL, name) == NULL)
+		&& find_part(shown, NULL, dlg_a11y_key(name)) == NULL)
 		add_news(label);
 	}
 	free(line);

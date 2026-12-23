@@ -60,6 +60,7 @@ extern void dlg_a11y_end(DLG_A11Y * /*focus*/);
 
 /* names are unique in the widget, together with the index if it is not -1 */
 extern DLG_A11Y *dlg_a11y_add(DLG_A11Y * /*parent*/, enum osc508_role /*role*/, const char * /*name*/, int /*index*/);
+extern const char *dlg_a11y_key(const char * /*name*/);
 extern DLG_A11Y *dlg_a11y_buttons(DLG_A11Y * /*parent*/, const char ** /*labels*/, int /*selected*/);
 extern DLG_A11Y *dlg_a11y_item(DLG_A11Y * /*list*/, enum osc508_role /*role*/, const DIALOG_LISTITEM * /*item*/, int /*index*/);
 extern void dlg_a11y_lines(DLG_A11Y * /*parent*/, WINDOW * /*win*/, int /*rows*/, bool /*news*/);
