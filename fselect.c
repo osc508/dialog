@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define EXT_WIDE 1
 #define HDR_HIGH 1
@@ -548,6 +549,74 @@ usable_state(int state, LIST * dirs, LIST * files)
 	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_NPAGE ), \
 	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_PPAGE )
 
+static DLG_A11Y *
+describe_list(DLG_A11Y * top, LIST * list, const char *name, const char *label)
+{
+    DLG_A11Y *box = dlg_a11y_add(top, OSC508_LISTBOX, name, -1);
+    DLG_A11Y *result = box;
+    int row;
+
+    box->label = dlg_a11y_text(label);
+    dlg_a11y_bounds(box, list->win, 0, 0, getmaxy(list->win), getmaxx(list->win));
+    for (row = 0; row < getmaxy(list->win); ++row) {
+	int n = row + list->offset;
+	DLG_A11Y *item;
+
+	if (n >= list->length || list->data == NULL)
+	    break;
+	item = dlg_a11y_add(box, OSC508_OPTION, name, n);
+	item->label = dlg_a11y_text(list->data[n]);
+	item->selected = OSC508_BOOL(n == list->choice);
+	item->pos = n + 1;
+	item->size = list->length;
+	dlg_a11y_bounds(item, list->win, row, 0, 1, getmaxx(list->win));
+	dlg_a11y_click(item, DLGK_MOUSE(list->mousex) + row);
+	if (n == list->choice)
+	    result = item;
+    }
+    return result;
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(WINDOW *dialog,
+	 WINDOW *w_text,
+	 const char *title,
+	 const char *input,
+	 int offset,
+	 LIST * d_list,
+	 LIST * f_list,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *dirs = describe_list(top, d_list, "dirs", _("Directories"));
+	DLG_A11Y *files = ((f_list->win != NULL)
+			   ? describe_list(top, f_list, "files", _("Files"))
+			   : NULL);
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "input", -1);
+	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
+
+	field->label = dlg_a11y_text((f_list->win != NULL)
+				     ? _("File")
+				     : _("Directory"));
+	dlg_a11y_edit(field, input, offset, FALSE);
+	dlg_a11y_bounds(field, w_text, 0, 0, 1, getmaxx(w_text));
+	dlg_a11y_click(field, DLGK_MOUSE(MOUSE_T));
+	dlg_a11y_end((state == sTEXT)
+		     ? field
+		     : ((state == sDIRS)
+			? dirs
+			: ((state == sFILES)
+			   ? files
+			   : button)));
+    }
+}
+
 /*
  * Display a dialog box for entering a filename
  */
@@ -757,6 +826,8 @@ dlg_fselect(const char *title, const char *path, int height, int width, int dsel
 	} else {
 	    fix_arrows(&d_list);
 	    fix_arrows(&f_list);
+	    describe(dialog, w_text, title, input, offset, &d_list, &f_list,
+		     buttons, state);
 	    key = dlg_mouse_wgetch((state == sTEXT) ? w_text : dialog, &fkey);
 	    if (dlg_result_key(key, fkey, &result)) {
 		if (!dlg_button_key(result, &button, &key, &fkey))

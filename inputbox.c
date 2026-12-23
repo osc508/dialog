@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define sTEXT -1
 
@@ -41,6 +42,36 @@
 #define HDR_HIGH 1
 #define MIN_HIGH (HDR_HIGH + 1 + (BTN_HIGH + MARGIN * 2))
 #define MIN_WIDE 26
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(WINDOW *dialog,
+	 WINDOW *editor,
+	 const char *title,
+	 const char *prompt,
+	 const char *input,
+	 int chr_offset,
+	 bool hidden,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "input", -1);
+	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
+
+	field->label = dlg_a11y_text(prompt);
+	if (field->label == NULL)
+	    field->label = dlg_a11y_text(title);
+	dlg_a11y_edit(field, input, chr_offset, hidden);
+	dlg_a11y_bounds(field, editor, 0, 0, 1, getmaxx(editor));
+	dlg_a11y_click(field, DLGK_MOUSE('i'));
+	dlg_a11y_end((state == sTEXT) ? field : button);
+    }
+}
 
 /*
  * Display a dialog box for entering a string
@@ -188,6 +219,8 @@ dialog_inputbox(const char *title, const char *cprompt, int height, int width,
 		wsyncup(editor);
 		wcursyncup(editor);
 	    }
+	    describe(dialog, editor, title, prompt, input, chr_offset,
+		     (bool) (password != 0), buttons, state);
 	    key = dlg_mouse_wgetch((state == sTEXT) ? editor : dialog, &fkey);
 	    if (dlg_result_key(key, fkey, &result)) {
 		if (!dlg_button_key(result, &code, &key, &fkey))

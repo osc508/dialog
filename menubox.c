@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 typedef enum {
     Unselected = 0,
@@ -46,6 +47,7 @@ typedef struct {
     WINDOW *menu;
     DIALOG_LISTITEM *items;
     int item_no;
+    const char *title;
 } ALL_DATA;
 
 #define MIN_HIGH  (PROMPT_ROWS + BUTTON_ROWS + (3 * MARGIN))
@@ -136,6 +138,69 @@ print_item(ALL_DATA * data,
 }
 
 /*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(ALL_DATA * data,
+	 const char *title,
+	 const char *prompt,
+	 int choice,
+	 int scrollamt,
+	 int max_choice,
+	 bool is_inputmenu,
+	 const char **buttons,
+	 int button)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *list = dlg_a11y_add(top, OSC508_LISTBOX, "list", -1);
+	DLG_A11Y *current = NULL;
+	int i;
+
+	list->labelled_by[0] = "prompt";
+	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
+	    int ii = i + scrollamt;
+	    DLG_A11Y *item = dlg_a11y_item(list, OSC508_OPTION,
+					   &data->items[ii], ii);
+	    item->selected = OSC508_BOOL(i == choice);
+	    item->pos = ii + 1;
+	    item->size = data->item_no;
+	    dlg_a11y_bounds(item, data->menu, ItemToRow(i), 0, 1, data->menu_width);
+	    dlg_a11y_click(item, DLGK_MOUSE(KEY_MAX) + ItemToRow(i));
+	    if (i == choice)
+		current = item;
+	}
+	dlg_a11y_end(dlg_a11y_focus(current,
+				    dlg_a11y_buttons(top, buttons, button),
+				    button));
+    }
+}
+
+/*
+ * Describe the editing of a menu entry.
+ */
+static void
+describe_edit(ALL_DATA * data,
+	      const DIALOG_LISTITEM * item,
+	      int choice,
+	      const char *value,
+	      int offset)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, data->title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "rename", -1);
+
+	field->label = dlg_a11y_text(item->name);
+	dlg_a11y_edit(field, value, offset, FALSE);
+	dlg_a11y_bounds(field, data->menu, INPUT_ROWS * choice + 1, data->item_x + 1,
+			1, data->menu_width - data->item_x - 3);
+	dlg_a11y_end(field);
+    }
+}
+
+/*
  * Allow the user to edit the text of a menu entry.
  */
 static int
@@ -168,6 +233,7 @@ input_menu_edit(ALL_DATA * data,
     for (;;) {
 	if (!first) {
 	    int check = DLG_EXIT_UNKNOWN;
+	    describe_edit(data, items, choice, result, offset);
 	    key = dlg_mouse_wgetch(data->menu, &fkey);
 	    if (dlg_result_key(key, fkey, &check)) {
 		if (check == DLG_EXIT_CANCEL) {
@@ -432,6 +498,7 @@ dlg_menu(const char *title,
 
     dialog = dlg_new_window(height, width, y, x);
     all.dialog = dialog;
+    all.title = title;
 
     dlg_register_window(dialog, "menubox", binding);
     dlg_register_buttons(dialog, "menubox", buttons);
@@ -555,6 +622,8 @@ dlg_menu(const char *title,
 		  all.box_y + ItemToRow(choice) + 1,
 		  all.box_x + all.tag_x + 1);
 
+	describe(&all, title, prompt, choice, scrollamt, max_choice,
+		 is_inputmenu, buttons, button);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

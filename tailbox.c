@@ -26,10 +26,12 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 typedef struct {
     DIALOG_CALLBACK obj;
     WINDOW *text;
+    const char *title;
     const char **buttons;
     int hscroll;
     int old_hscroll;
@@ -215,13 +217,36 @@ print_last_page(MY_OBJ * obj)
     print_page(obj, high, wide);
 }
 
+/*
+ * Describe the widget to screen readers, which read the new lines.
+ */
+static void
+describe(MY_OBJ * obj, bool changes)
+{
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, obj->title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *log = dlg_a11y_add(top, OSC508_LOG, "log", -1);
+
+	log->label = dlg_a11y_text(obj->title);
+	log->live = OSC508_LIVE_OFF;	/* only the changes are announced */
+	dlg_a11y_bounds(log, obj->text, 0, 0,
+			getmaxy(obj->text), getmaxx(obj->text));
+	dlg_a11y_lines(log, obj->text, getmaxy(obj->text), changes);
+	(void) dlg_a11y_buttons(top, obj->buttons, 0);
+	dlg_a11y_end(log);
+    }
+}
+
 static void
 repaint_text(MY_OBJ * obj)
 {
     FILE *fp = obj->obj.input;
     int cur_y, cur_x;
+    bool changes;
 
     getyx(obj->obj.win, cur_y, cur_x);
+    changes = (obj->old_hscroll == obj->hscroll);
     obj->old_hscroll = obj->hscroll;
 
     print_last_page(obj);
@@ -229,6 +254,9 @@ repaint_text(MY_OBJ * obj)
 
     (void) wmove(obj->obj.win, cur_y, cur_x);	/* Restore cursor position */
     wrefresh(obj->obj.win);
+
+    if (!obj->obj.bg_task)
+	describe(obj, changes);
 }
 
 static bool
@@ -426,6 +454,7 @@ dialog_tailbox(const char *title,
     obj->obj.keep_bg = bg_task && dialog_vars.cant_kill;
     obj->obj.bg_task = (bool) bg_task;
     obj->text = text;
+    obj->title = title;
     obj->buttons = buttons;
     dlg_add_callback(&(obj->obj));
 

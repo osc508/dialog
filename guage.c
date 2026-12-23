@@ -25,6 +25,7 @@
  */
 
 #include <dlg_internals.h>
+#include <dlg_a11y.h>
 
 #define MY_LEN (MAX_LEN)/2
 
@@ -113,6 +114,27 @@ decode_percent(const char *buffer)
     return FALSE;
 }
 
+/*
+ * Describe the widget to screen readers, which read a prompt that changes.
+ */
+static void
+describe(const MY_OBJ * obj)
+{
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, obj->title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_PROGRESSBAR, "gauge", -1);
+
+	gauge->label = dlg_a11y_text(obj->prompt);
+	if (gauge->label == NULL)
+	    gauge->label = dlg_a11y_text(obj->title);
+	osc508_set_number(gauge, MIN(obj->percent, 100), 0, 100);
+	dlg_a11y_bounds(gauge, obj->obj.win, obj->height - 3, 4,
+			1, obj->width - 2 * (3 + MARGIN));
+	dlg_a11y_end(gauge);
+    }
+}
+
 static void
 repaint_text(MY_OBJ * obj)
 {
@@ -173,6 +195,7 @@ repaint_text(MY_OBJ * obj)
 	}
 
 	(void) wrefresh(dialog);
+	describe(obj);
     }
 }
 

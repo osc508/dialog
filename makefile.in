@@ -160,6 +160,7 @@ PC_FILE		= @PACKAGE@.pc
 
 EXTRAOBJS = @EXTRAOBJS@
 OBJECTS = $(EXTRAOBJS) \
+	a11y$o \
 	argv$o \
 	arrows$o \
 	buttons$o \
@@ -174,6 +175,7 @@ OBJECTS = $(EXTRAOBJS) \
 	mouse$o \
 	mousewget$o \
 	msgbox$o \
+	osc508$o \
 	textbox$o \
 	ttysize$o \
 	ui_getc$o \
@@ -186,9 +188,11 @@ LIB_OBJECT = @LIB_OBJECT@
 SRCS = $(OBJECTS:$o=.c)
 HDRS = \
 	dialog.h \
+	dlg_a11y.h \
 	dlg_colors.h \
 	dlg_config.h \
-	dlg_keys.h
+	dlg_keys.h \
+	osc508.h
 
 ALL		= $(LIB) $(PROG)
 
@@ -203,7 +207,7 @@ all	:: $(ALL)
 @LIBTOOL_MAKE@uninstall	:: uninstall-lib
 
 dialog$o \
-$(OBJECTS) : $(srcdir)/dialog.h $(srcdir)/dlg_keys.h dlg_config.h VERSION
+$(OBJECTS) : $(srcdir)/dialog.h $(srcdir)/dlg_keys.h $(srcdir)/dlg_a11y.h $(srcdir)/osc508.h dlg_config.h VERSION
 
 $(PROG) : $(LIB) dialog$o
 	$(LINK) -o $@ dialog$o -L. -l@PACKAGE@ $(CFLAGS) $(LDFLAGS) $(LIBS)

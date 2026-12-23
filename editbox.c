@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define sTEXT -1
 
@@ -275,6 +276,64 @@ col_to_chr_offset(const char *text, int col)
     return result;
 }
 
+#define MAX_VALUE (8 * 1024)	/* bytes of text which are sent each time */
+
+/*
+ * Describe the widget to screen readers.  All of the text is included, or if
+ * there is a lot of it, only what is on the screen.
+ */
+static void
+describe(WINDOW *dialog,
+	 WINDOW *editing,
+	 const char *title,
+	 char **list,
+	 int listsize,
+	 int thisrow,
+	 int base_row,
+	 int chr_offset,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "text", -1);
+	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
+	int first = 0;
+	int last = listsize;
+	int offset = 0;
+	size_t need = 1;
+	char *text;
+	char *s;
+	int row;
+
+	for (row = 0; row < listsize; ++row)
+	    need += strlen(list[row]) + 1;
+	if (need > MAX_VALUE) {
+	    first = base_row;
+	    last = MIN(listsize, base_row + getmaxy(editing));
+	}
+
+	s = text = dlg_malloc(char, need);
+	assert_ptr(text, "describe");
+	*s = '\0';
+	for (row = first; row < last; ++row) {
+	    if (row < thisrow)
+		offset += (int) strlen(list[row]) + 1;
+	    s += sprintf(s, "%s%s", (row > first) ? "\n" : "", list[row]);
+	}
+
+	field->label = dlg_a11y_text(title);
+	if (field->label == NULL)
+	    field->label = dlg_a11y_text(_("Text"));
+	field->multiline = 1;
+	dlg_a11y_edit(field, text, offset + chr_offset, FALSE);
+	dlg_a11y_bounds(field, editing, 0, 0, getmaxy(editing), getmaxx(editing));
+	free(text);
+	dlg_a11y_end((state == sTEXT) ? field : button);
+    }
+}
+
 #define Scroll_To(target) scroll_to(pagesize, listsize, &base_row, &thisrow, target)
 #define SCROLL_TO(target) show_all = Scroll_To(target)
 
@@ -506,6 +565,8 @@ dlg_editbox(const char *title,
 	    dlg_trace_win(dialog);
 	}
 
+	describe(dialog, editing, title, *list, listsize, thisrow, base_row,
+		 chr_offset, buttons, state);
 	key = dlg_mouse_wgetch((state == sTEXT) ? editing : dialog, &fkey);
 	if (key == ERR) {
 	    result = DLG_EXIT_ERROR;

@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define PAGE_LENGTH	(height - 4)
 #define PAGE_WIDTH	(width - 2)
@@ -458,6 +459,29 @@ print_line(MY_OBJ * obj, int row, int width)
 }
 
 /*
+ * Describe the widget to screen readers.  They read the first page when the
+ * widget opens, and after that the lines which are scrolled into view.
+ */
+static void
+describe(MY_OBJ * obj, WINDOW *dialog, const char *title, int button, bool changes)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *page = dlg_a11y_add(top, OSC508_DOCUMENT, "page", -1);
+
+	top->described_by[0] = "page";
+	page->label = dlg_a11y_text(title);
+	dlg_a11y_bounds(page, obj->text, 0, 0,
+			getmaxy(obj->text), getmaxx(obj->text));
+	dlg_a11y_lines(page, obj->text, getmaxy(obj->text), changes);
+	dlg_a11y_end(dlg_a11y_focus(page,
+				    dlg_a11y_buttons(top, obj->buttons, button),
+				    button));
+    }
+}
+
+/*
  * Print a new page of text.
  */
 static void
@@ -732,6 +756,7 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
     int key, fkey;
     int next = 0;
     int i, passed_end;
+    int last_hscroll;
     char search_term[MAX_LEN + 1];
     MY_OBJ obj;
     WINDOW *dialog;
@@ -803,6 +828,7 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
 
     dlg_attr_clear(obj.text, PAGE_LENGTH, PAGE_WIDTH, dialog_attr);
 
+    last_hscroll = obj.hscroll;
     while (result == DLG_EXIT_UNKNOWN) {
 	int code;
 
@@ -851,6 +877,8 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
 	moved = FALSE;		/* assume we'll not move */
 	next = 0;		/* ...but not scroll by a line */
 
+	describe(&obj, dialog, title, button, obj.hscroll == last_hscroll);
+	last_hscroll = obj.hscroll;
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_ok_button_key(result, &button, &key, &fkey))

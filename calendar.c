@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define ONE_DAY  (60 * 60 * 24)
 
@@ -614,6 +615,96 @@ WeekStart(void)
     return result;
 }
 
+static DLG_A11Y *
+describe_box(DLG_A11Y * top, BOX * data, const char *label, int code, bool active)
+{
+    DLG_A11Y *result = dlg_a11y_add(top, OSC508_SPINBUTTON, "box", code);
+
+    result->label = dlg_a11y_text(label);
+    dlg_a11y_bounds(result, data->window, 0, 0, data->height, data->width);
+    dlg_a11y_click(result, DLGK_MOUSE(code));
+    if (active)
+	dlg_a11y_steps(result, DLGK_GRID_RIGHT, DLGK_GRID_LEFT);
+    return result;
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(WINDOW *dialog,
+	 const char *title,
+	 const char *prompt,
+	 BOX * dy_box,
+	 BOX * mn_box,
+	 BOX * yr_box,
+	 const struct tm *current,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	int last = days_per_month(current->tm_year + 1900, current->tm_mon);
+	int first = ((current->tm_wday - (current->tm_mday - 1)
+		      - dy_box->week_start) % MAX_DAYS + MAX_DAYS) % MAX_DAYS;
+	int code = DLGK_MOUSE(KEY_MAX) + day_cell_number(current);
+	DLG_A11Y *month = describe_box(top, mn_box, _("Month"), 'M', state == sMONTH);
+	DLG_A11Y *year = describe_box(top, yr_box, _("Year"), 'Y', state == sYEAR);
+	DLG_A11Y *grid = dlg_a11y_add(top, OSC508_GRID, "days", -1);
+	DLG_A11Y *row = NULL;
+	DLG_A11Y *today = NULL;
+	DLG_A11Y *button;
+	int day;
+
+	month->value = dlg_a11y_text(nameOfMonth(current->tm_mon));
+	osc508_set_number(month, current->tm_mon + 1, 1, MAX_MONTHS);
+	osc508_set_number(year, current->tm_year + 1900, 1, 9999);
+
+	grid->label = dlg_a11y_text(_("Day"));
+	grid->cols = MAX_DAYS;
+	grid->rows = (first + last + MAX_DAYS - 1) / MAX_DAYS;
+	for (day = 1; day <= last; ++day) {
+	    int cell = first + day - 1;
+	    struct tm that = *current;
+	    char buffer[MAX_LEN];
+	    DLG_A11Y *node;
+
+	    if (row == NULL || (cell % MAX_DAYS) == 0)
+		row = dlg_a11y_add(grid, OSC508_ROW, "week", cell / MAX_DAYS);
+
+	    /* the weekday is in the heading, where nobody would hear it */
+	    that.tm_mday = day;
+	    that.tm_wday = (cell + dy_box->week_start) % MAX_DAYS;
+	    if (strftime(buffer, sizeof(buffer), "%A %e %B %Y", &that) == 0)
+		sprintf(buffer, "%d", day);
+
+	    node = dlg_a11y_add(row, OSC508_GRIDCELL, "day", day);
+	    node->label = dlg_a11y_text(buffer);
+	    node->selected = OSC508_BOOL(day == current->tm_mday);
+	    osc508_set_cell(node, cell / MAX_DAYS, cell % MAX_DAYS);
+	    dlg_a11y_bounds(node, dy_box->window,
+			    1 + cell / MAX_DAYS,
+			    1 + (1 + cell % MAX_DAYS) * MON_WIDE,
+			    1, MON_WIDE - 2);
+	    if (code + day - current->tm_mday > DLGK_MOUSE(KEY_MAX))
+		dlg_a11y_click(node, code + day - current->tm_mday);
+	    if (day == current->tm_mday)
+		today = node;
+	}
+	button = dlg_a11y_buttons(top, buttons, state);
+	if (button != NULL && today != NULL)
+	    button->description = today->label;
+	dlg_a11y_end((state == sMONTH)
+		     ? month
+		     : ((state == sYEAR)
+			? year
+			: ((state == sDAY)
+			   ? today
+			   : button)));
+    }
+}
+
 static int
 CleanupResult(int code, WINDOW *dialog, char *prompt, DIALOG_VARS * save_vars)
 {
@@ -870,6 +961,8 @@ dialog_calendar(const char *title,
 	if (obj != NULL)
 	    dlg_set_focus(dialog, obj->window);
 
+	describe(dialog, title, prompt, &dy_box, &mn_box, &yr_box, &current,
+		 buttons, state);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

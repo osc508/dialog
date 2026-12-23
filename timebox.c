@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define ONE_HIGH 1
 #define ONE_WIDE 2
@@ -113,6 +114,58 @@ init_object(BOX * data,
     dlg_mouse_mkregion(y, x, height, width, code);
 
     return 0;
+}
+
+static DLG_A11Y *
+describe_box(DLG_A11Y * top, BOX * data, const char *label, int code, bool active)
+{
+    DLG_A11Y *result = dlg_a11y_add(top, OSC508_SPINBUTTON, "box", code);
+
+    result->label = dlg_a11y_text(label);
+    osc508_set_number(result, data->value, 0, data->period - 1);
+    dlg_a11y_bounds(result, data->window, 0, 0, data->height, data->width);
+    dlg_a11y_click(result, DLGK_MOUSE(code));
+    if (active)
+	dlg_a11y_steps(result, DLGK_ITEM_NEXT, DLGK_ITEM_PREV);
+    return result;
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(WINDOW *dialog,
+	 const char *title,
+	 const char *prompt,
+	 BOX * hr_box,
+	 BOX * mn_box,
+	 BOX * sc_box,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *hour = describe_box(top, hr_box, _("Hour"), 'H', state == sHR);
+	DLG_A11Y *minute = describe_box(top, mn_box, _("Minute"), 'M', state == sMN);
+	DLG_A11Y *second = describe_box(top, sc_box, _("Second"), 'S', state == sSC);
+	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
+	char buffer[80];
+
+	if (button != NULL) {
+	    sprintf(buffer, "%02d:%02d:%02d",
+		    hr_box->value, mn_box->value, sc_box->value);
+	    button->description = dlg_a11y_text(buffer);
+	}
+
+	dlg_a11y_end((state == sHR)
+		     ? hour
+		     : ((state == sMN)
+			? minute
+			: ((state == sSC)
+			   ? second
+			   : button)));
+    }
 }
 
 static int
@@ -294,6 +347,7 @@ dialog_timebox(const char *title,
 	if (obj != NULL)
 	    dlg_set_focus(dialog, obj->window);
 
+	describe(dialog, title, prompt, &hr_box, &mn_box, &sc_box, buttons, state);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

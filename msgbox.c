@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 /*
  * Display a message box. Program will pause and display an "OK" button
@@ -105,6 +106,7 @@ dialog_msgbox(const char *title, const char *cprompt, int height, int width,
 
     if (pauseopt) {
 	int last = 0;
+	DLG_A11Y *top;
 
 	dlg_draw_bottom_box2(dialog, border_attr, border2_attr, dialog_attr);
 	mouse_mkbutton(height - 2, width / 2 - 4, 6, '\n');
@@ -120,6 +122,9 @@ dialog_msgbox(const char *title, const char *cprompt, int height, int width,
 		dlg_trace_win(dialog);
 		show = FALSE;
 	    }
+	    if ((top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, prompt)) != NULL)
+		dlg_a11y_end(dlg_a11y_buttons(top, buttons, MAX(button, 0)));
+
 	    key = dlg_mouse_wgetch(dialog, &fkey);
 	    if (dlg_result_key(key, fkey, &result)) {
 		if (!dlg_button_key(result, &button, &key, &fkey))
@@ -190,6 +195,7 @@ dialog_msgbox(const char *title, const char *cprompt, int height, int width,
 	dlg_draw_helpline(dialog, FALSE);
 	wrefresh(dialog);
 	dlg_trace_win(dialog);
+	dlg_a11y_announce(dialog, title, prompt);
 	result = DLG_EXIT_OK;
     }
     dlg_add_last_key(-1);

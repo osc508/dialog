@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define MY_TIMEOUT 50
 
@@ -78,6 +79,7 @@ dialog_pause(const char *title,
     int gauge_y;
     char *prompt;
     int save_timeout = dialog_vars.timeout_secs;
+    DLG_A11Y *top;
 
     DLG_TRACE(("# pause args:\n"));
     DLG_TRACE2S("title", title);
@@ -190,6 +192,17 @@ dialog_pause(const char *title,
 	for (step = 0;
 	     (result == DLG_EXIT_UNKNOWN) && (step < 1000);
 	     step += MY_TIMEOUT) {
+
+	    if ((top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, prompt)) != NULL) {
+		DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_PROGRESSBAR, "gauge", -1);
+		DLG_A11Y *current = dlg_a11y_buttons(top, buttons, MAX(button, 0));
+
+		gauge->label = dlg_a11y_text(_("Seconds left"));
+		osc508_set_number(gauge, seconds, 0, seconds_orig);
+		dlg_a11y_bounds(gauge, dialog, gauge_y + MARGIN, 4,
+				1, width - 2 * (3 + MARGIN));
+		dlg_a11y_end((current != NULL) ? current : gauge);
+	    }
 
 	    napms(MY_TIMEOUT);
 	    key = dlg_mouse_wgetch_nowait(dialog, &fkey);

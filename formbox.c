@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define LLEN(n) ((n) * FORMBOX_TAGS)
 
@@ -444,6 +445,72 @@ prev_valid_buttonindex(int state, int extra, bool non_editable)
     return state;
 }
 
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(WINDOW *dialog,
+	 WINDOW *form,
+	 const char *title,
+	 const char *prompt,
+	 DIALOG_FORMITEM * items,
+	 int item_no,
+	 int choice,
+	 int chr_offset,
+	 int scrollamt,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *current = NULL;
+	DLG_A11Y *button;
+	const char *name = NULL;
+	int n;
+
+	for (n = 0; n < item_no; ++n) {
+	    DIALOG_FORMITEM *item = items + n;
+	    const char *label = dlg_a11y_text(item->name);
+	    const char *value = dlg_a11y_text(item->text);
+	    int row = item->text_y - scrollamt;
+	    DLG_A11Y *node;
+
+	    if (label != NULL)
+		name = label;	/* else, use the last one */
+
+	    if (is_readonly(item)) {
+		/* these only are labels, or fields that cannot be reached */
+		if (label == NULL && (value == NULL || is_hidden(item)))
+		    continue;
+		node = dlg_a11y_add(top, OSC508_TEXT, "field", n);
+		node->label = (label != NULL) ? label : value;
+		if (label != NULL && !is_hidden(item))
+		    node->value = value;
+	    } else {
+		node = dlg_a11y_add(top, OSC508_TEXTBOX, "field", n);
+		node->label = name;
+		if (dialog_vars.item_help)
+		    node->description = dlg_a11y_text(item->help);
+		dlg_a11y_edit(node, item->text, (n == choice) ? chr_offset : -1,
+			      is_hidden(item));
+		/* clicks only change the field when one has the focus */
+		if (state == sTEXT && in_window(form, scrollamt, item->text_y)) {
+		    dlg_a11y_click(node, (DLGK_MOUSE(KEY_MAX)
+					  + row * getmaxx(form)
+					  + item->text_x));
+		}
+		if (n == choice)
+		    current = node;
+	    }
+	    if (in_window(form, scrollamt, item->text_y))
+		dlg_a11y_bounds(node, form, row, item->text_x, 1, item->text_len);
+	}
+	button = dlg_a11y_buttons(top, buttons, state);
+	dlg_a11y_end((state == sTEXT) ? current : button);
+    }
+}
+
 #define NAVIGATE_BINDINGS \
 	DLG_KEYS_DATA( DLGK_FIELD_NEXT, TAB ), \
 	DLG_KEYS_DATA( DLGK_FIELD_PREV, KEY_BTAB ), \
@@ -659,6 +726,8 @@ dlg_form(const char *title,
 	    field_changed = FALSE;
 	}
 
+	describe(dialog, form, title, prompt, items, item_no, choice,
+		 chr_offset, scrollamt, buttons, state);
 	key = dlg_mouse_wgetch((state == sTEXT) ? form : dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    break;

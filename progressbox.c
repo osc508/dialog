@@ -24,6 +24,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define MIN_HIGH (4)
 #define MIN_WIDE (10 + 2 * (2 + MARGIN))
@@ -47,6 +48,56 @@ typedef struct {
     WROTE *wrote;
 #endif
 } MY_OBJ;
+
+/*
+ * Describe the widget to screen readers, which read the new lines.
+ */
+static void
+describe(MY_OBJ * obj, const char *title, const char **buttons, int button)
+{
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, title, obj->prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *log = dlg_a11y_add(top, OSC508_LOG, "log", -1);
+	DLG_A11Y *current = dlg_a11y_buttons(top, buttons, button);
+	/* the buttons cover the last lines */
+	int rows = getmaxy(obj->text) - ((buttons != NULL) ? 2 : 0);
+
+	log->label = dlg_a11y_text(title);
+	log->live = OSC508_LIVE_OFF;	/* only the changes are announced */
+	dlg_a11y_bounds(log, obj->text, 0, 0, rows, getmaxx(obj->text));
+	dlg_a11y_lines(log, obj->text, rows, TRUE);
+	dlg_a11y_end((current != NULL) ? current : log);
+    }
+}
+
+/*
+ * Describe a new line, unless there are too many of them to keep up with.  In
+ * that case, more input is waiting, and this will be called again.
+ */
+static void
+describe_line(MY_OBJ * obj, const char *title, struct timeval *last)
+{
+    struct timeval now;
+    struct timeval zero;
+    int fd = fileno(obj->obj.input);
+    fd_set fds;
+    long msecs;
+
+    (void) gettimeofday(&now, NULL);
+    msecs = ((now.tv_sec - last->tv_sec) * 1000L
+	     + (now.tv_usec - last->tv_usec) / 1000);
+    if (msecs >= 0 && msecs < 100 && fd < FD_SETSIZE && !obj->is_eof) {
+	FD_ZERO(&fds);
+	FD_SET(fd, &fds);
+	memset(&zero, 0, sizeof(zero));
+	if (select(fd + 1, &fds, NULL, NULL, &zero) > 0)
+	    return;
+    }
+    *last = now;
+    describe(obj, title, NULL, 0);
+    dlg_a11y_flush(obj->text);
+}
 
 static void
 free_obj(MY_OBJ * obj)
@@ -197,6 +248,7 @@ get_line(MY_OBJ * obj, int *restart)
     if (result != NULL) {
 	WINDOW *win = obj->text;
 	WROTE *wrote = dlg_calloc(WROTE, 1);
+	int ch;
 
 	if (wrote != NULL) {
 	    wrote->text = dlg_strclone(obj->line);
@@ -205,8 +257,11 @@ get_line(MY_OBJ * obj, int *restart)
 	}
 
 	nodelay(win, TRUE);
-	if (wgetch(win) == KEY_RESIZE) {
+	ch = wgetch(win);
+	if (ch == KEY_RESIZE) {
 	    *restart = 1;
+	} else {
+	    (void) dlg_a11y_message(win, ch);
 	}
 	nodelay(win, FALSE);
     }
@@ -352,6 +407,7 @@ pause_for_ok(MY_OBJ * obj, const char *title, const char *cprompt)
 			     FALSE, obj->wide);
 	}
 
+	describe(obj, title, buttons, button);
 	key = dlg_mouse_wgetch(obj->obj.win, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))
@@ -422,6 +478,7 @@ dlg_progressbox(const char *title,
     int again = 0;
     int toprow = 0;
     int result;
+    struct timeval last;
 
     DLG_TRACE(("# progressbox args:\n"));
     DLG_TRACE2S("title", title);
@@ -453,6 +510,11 @@ dlg_progressbox(const char *title,
     }
 #endif
 
+    dlg_a11y_wait(obj->text);
+    memset(&last, 0, sizeof(last));
+    describe(obj, title, NULL, 0);
+    dlg_a11y_flush(obj->text);
+
     for (i = toprow; get_line(obj, &again); i++) {
 #ifdef KEY_RESIZE
 	if (again) {
@@ -470,9 +532,12 @@ dlg_progressbox(const char *title,
 	    print_line(obj, obj->line, getmaxy(obj->text) - 1);
 	}
 	(void) wrefresh(obj->text);
+	describe_line(obj, title, &last);
 	if (obj->is_eof)
 	    break;
     }
+    describe(obj, title, NULL, 0);
+    dlg_a11y_flush(obj->text);
 
     curs_set(1);
 

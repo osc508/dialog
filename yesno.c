@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 /*
  * Display a dialog box with two buttons - Yes and No.
@@ -53,6 +54,7 @@ dialog_yesno(const char *title, const char *cprompt, int height, int width)
     int min_width = 25;
     bool show = TRUE;
     int page, last = 0, offset = 0;
+    DLG_A11Y *top;
 
 #ifdef KEY_RESIZE
     int req_high = height;
@@ -103,6 +105,9 @@ dialog_yesno(const char *title, const char *cprompt, int height, int width)
 	    dlg_trace_win(dialog);
 	    show = FALSE;
 	}
+	if ((top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, prompt)) != NULL)
+	    dlg_a11y_end(dlg_a11y_buttons(top, buttons, MAX(button, 0)));
+
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

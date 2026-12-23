@@ -28,6 +28,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define MIN_HIGH  (PROMPT_ROWS + BUTTON_ROWS + (3 * MARGIN))
 
@@ -128,6 +129,53 @@ print_list(ALL_DATA * data, int choice, int scrollamt, int max_choice, int max_i
 		       menubox_border_attr);
 
     (void) wmove(data->dialog, cur_y, cur_x);
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(ALL_DATA * data,
+	 const char *title,
+	 const char *prompt,
+	 int choice,
+	 int scrollamt,
+	 int max_choice,
+	 const char **buttons,
+	 int button)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	bool is_check = (data->checkflag == FLAG_CHECK);
+	DLG_A11Y *list = dlg_a11y_add(top,
+				      (is_check
+				       ? OSC508_GROUP
+				       : OSC508_RADIOGROUP),
+				      "list", -1);
+	DLG_A11Y *current = NULL;
+	int i;
+
+	list->labelled_by[0] = "prompt";
+	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
+	    int ii = i + scrollamt;
+	    DLG_A11Y *item = dlg_a11y_item(list,
+					   (is_check
+					    ? OSC508_CHECKBOX
+					    : OSC508_RADIO),
+					   &data->items[ii], ii);
+	    item->checked = OSC508_BOOL(data->items[ii].state != 0);
+	    item->pos = ii + 1;
+	    item->size = data->item_no;
+	    dlg_a11y_bounds(item, data->list, i, 0, 1, data->use_width);
+	    dlg_a11y_click(item, DLGK_MOUSE(KEY_MAX) + i);
+	    if (i == choice)
+		current = item;
+	}
+	dlg_a11y_end(dlg_a11y_focus(current,
+				    dlg_a11y_buttons(top, buttons, button),
+				    button));
+    }
 }
 
 static bool
@@ -398,6 +446,8 @@ dlg_checklist(const char *title,
 	if (button < 0)		/* --visit-items */
 	    wmove(dialog, all.box_y + choice + 1, all.box_x + all.check_x + 2);
 
+	describe(&all, title, prompt, choice, scrollamt, max_choice,
+		 buttons, button);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))
