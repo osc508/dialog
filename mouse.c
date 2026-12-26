@@ -153,7 +153,33 @@ dlg_mouse_bigregion(int y, int x)
     return any_mouse_region(y, x, FALSE);
 }
 
+/*
+ * Find where dlg_draw_buttons() put a button.
+ */
+bool
+dlg_mouse_find_button(int code, int *y, int *x, int *width)
+{
+    const mseRegion *butPtr = find_region_by_code(code);
+
+    if (butPtr != NULL) {
+	*y = butPtr->y;
+	*x = butPtr->x;
+	*width = butPtr->X - butPtr->x;
+    }
+    return (butPtr != NULL);
+}
+
 #else
+bool
+dlg_mouse_find_button(int code, int *y, int *x, int *width)
+{
+    (void) code;
+    (void) y;
+    (void) x;
+    (void) width;
+    return FALSE;
+}
+
 void mouse_dummy(void);
 void
 mouse_dummy(void)

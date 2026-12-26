@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define INDENT 3
 #define MIN_HIGH  (1 + (5 * MARGIN))
@@ -133,6 +134,53 @@ print_list(ALL_DATA * data,
 		       menubox_border_attr);
 
     (void) wmove(data->dialog, cur_y, cur_x);
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(ALL_DATA * data,
+	 const char *title,
+	 const char *prompt,
+	 int choice,
+	 int scrollamt,
+	 int max_choice,
+	 const char **buttons,
+	 int button)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_ROLE_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *tree = dlg_a11y_add(top, OSC508_ROLE_TREE, "list", -1);
+	DLG_A11Y *current = NULL;
+	int i;
+
+	tree->labelled_by[0] = dlg_a11y_key("prompt");
+	tree->multiselectable = data->is_check;
+	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
+	    int ii = i + scrollamt;
+	    DIALOG_LISTITEM *data_item = &data->items[ii];
+	    DLG_A11Y *item = dlg_a11y_add(tree, OSC508_ROLE_TREEITEM, "item", ii);
+
+	    item->label = dlg_a11y_text(dialog_vars.no_items
+					? data_item->name
+					: data_item->text);
+	    if (dialog_vars.item_help)
+		item->description = dlg_a11y_text(data_item->help);
+	    item->checked = OSC508_BOOL(data_item->state != 0);
+	    item->level = data->depths[ii] + 1;
+	    item->pos = ii + 1;
+	    item->size = data->item_no;
+	    dlg_a11y_bounds(item, data->list, i, 0, 1, data->use_width);
+	    dlg_a11y_click(item, DLGK_MOUSE(KEY_MAX) + i);
+	    if (i == choice)
+		current = item;
+	}
+	dlg_a11y_end(dlg_a11y_focus(current,
+				    dlg_a11y_buttons(top, buttons, button),
+				    button));
+    }
 }
 
 static bool
@@ -367,6 +415,8 @@ dlg_treeview(const char *title,
 	if (button < 0)		/* --visit-items */
 	    wmove(dialog, box_y + choice + 1, box_x + all.check_x + 2);
 
+	describe(&all, title, prompt, choice, scrollamt, max_choice,
+		 buttons, button);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

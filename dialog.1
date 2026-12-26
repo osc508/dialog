@@ -1882,6 +1882,13 @@ OK (0).
 .IP
 Normally shell scripts cannot distinguish between \-1 and 255.
 .TP 15
+\fBDIALOG_OSC508\fP
+If the terminal supports OSC 508 and a screen reader is in use,
+\fB\*p\fP tells the terminal what each widget contains,
+so that the screen reader can present it as a menu, a checklist and so on,
+rather than as lines of text.
+Set this variable to \*(``0\*('' to prevent that.
+.TP 15
 \fBDIALOG_TTY\fP
 Set this variable to \*(``1\*('' to provide compatibility with older versions
 of \fB\*p\fP which assumed that if the script redirects the standard output,

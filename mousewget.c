@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 static int
 mouse_wgetch(WINDOW *win, int *fkey, bool ignore_errs)
@@ -33,6 +34,13 @@ mouse_wgetch(WINDOW *win, int *fkey, bool ignore_errs)
     do {
 
 	key = dlg_getc(win, fkey);
+
+	/* a screen reader's clicks look like the mouse until here */
+	if (key == KEY_MOUSE) {
+	    int code = dlg_a11y_action();
+	    if (code != ERR)
+		return code;
+	}
 
 #if USE_MOUSE
 

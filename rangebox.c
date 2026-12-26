@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define ONE_HIGH 1
 
@@ -148,6 +149,33 @@ draw_value(VALUE * data, int value)
 		   data->slide_inc));
 
 	dlg_trace_win(win);
+    }
+}
+
+/*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(VALUE * data,
+	 const char *title,
+	 const char *prompt,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->window, OSC508_ROLE_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_ROLE_SLIDER, "slider", -1);
+
+	slider->labelled_by[0] = dlg_a11y_key("prompt");
+	osc508_set_number(slider, data->current, data->min_value, data->max_value);
+	osc508_set_step(slider, 1);
+	dlg_a11y_steps(slider, DLGK_ITEM_NEXT, DLGK_ITEM_PREV);
+	dlg_a11y_bounds(slider, data->window, data->slide_y, data->slide_x,
+			1, data->slide_len);
+	dlg_a11y_end(dlg_a11y_focus(slider,
+				    dlg_a11y_buttons(top, buttons, state),
+				    state));
     }
 }
 
@@ -309,6 +337,7 @@ dialog_rangebox(const char *title,
 	    wmove(dialog, data.slide_y, data.value_x + data.value_col);
 	}
 
+	describe(&data, title, prompt, buttons, state);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))
