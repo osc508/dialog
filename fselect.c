@@ -552,7 +552,7 @@ usable_state(int state, LIST * dirs, LIST * files)
 static DLG_A11Y *
 describe_list(DLG_A11Y * top, LIST * list, const char *name, const char *label)
 {
-    DLG_A11Y *box = dlg_a11y_add(top, OSC508_LISTBOX, name, -1);
+    DLG_A11Y *box = dlg_a11y_add(top, OSC508_ROLE_LISTBOX, name, -1);
     DLG_A11Y *result = box;
     int row;
 
@@ -564,7 +564,7 @@ describe_list(DLG_A11Y * top, LIST * list, const char *name, const char *label)
 
 	if (n >= list->length || list->data == NULL)
 	    break;
-	item = dlg_a11y_add(box, OSC508_OPTION, name, n);
+	item = dlg_a11y_add(box, OSC508_ROLE_OPTION, name, n);
 	item->label = dlg_a11y_text(list->data[n]);
 	item->selected = OSC508_BOOL(n == list->choice);
 	item->pos = n + 1;
@@ -591,14 +591,14 @@ describe(WINDOW *dialog,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, NULL);
 
     if (top != NULL) {
 	DLG_A11Y *dirs = describe_list(top, d_list, "dirs", _("Directories"));
 	DLG_A11Y *files = ((f_list->win != NULL)
 			   ? describe_list(top, f_list, "files", _("Files"))
 			   : NULL);
-	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "input", -1);
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_ROLE_TEXTBOX, "input", -1);
 	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
 
 	field->label = dlg_a11y_text((f_list->win != NULL)

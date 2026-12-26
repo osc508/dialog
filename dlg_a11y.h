@@ -38,7 +38,7 @@ extern "C" {
  *
  * Before a widget waits for a key, it describes itself as a tree:
  *
- *	if ((top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt)) != 0) {
+ *	if ((top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt)) != 0) {
  *	    ...add the parts of the widget to top...
  *	    dlg_a11y_end(focus);
  *	}

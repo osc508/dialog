@@ -144,14 +144,14 @@ describe(ALL_DATA * data,
 	 const char **buttons,
 	 int button)
 {
-    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
 	bool is_check = (data->checkflag == FLAG_CHECK);
 	DLG_A11Y *list = dlg_a11y_add(top,
 				      (is_check
-				       ? OSC508_GROUP
-				       : OSC508_RADIOGROUP),
+				       ? OSC508_ROLE_GROUP
+				       : OSC508_ROLE_RADIOGROUP),
 				      "list", -1);
 	DLG_A11Y *current = NULL;
 	int i;
@@ -161,8 +161,8 @@ describe(ALL_DATA * data,
 	    int ii = i + scrollamt;
 	    DLG_A11Y *item = dlg_a11y_item(list,
 					   (is_check
-					    ? OSC508_CHECKBOX
-					    : OSC508_RADIO),
+					    ? OSC508_ROLE_CHECKBOX
+					    : OSC508_ROLE_RADIO),
 					   &data->items[ii], ii);
 	    item->checked = OSC508_BOOL(data->items[ii].state != 0);
 	    item->pos = ii + 1;

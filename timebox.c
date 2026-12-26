@@ -119,7 +119,7 @@ init_object(BOX * data,
 static DLG_A11Y *
 describe_box(DLG_A11Y * top, BOX * data, const char *label, int code, bool active)
 {
-    DLG_A11Y *result = dlg_a11y_add(top, OSC508_SPINBUTTON, "box", code);
+    DLG_A11Y *result = dlg_a11y_add(top, OSC508_ROLE_SPINBUTTON, "box", code);
 
     result->label = dlg_a11y_text(label);
     osc508_set_number(result, data->value, 0, data->period - 1);
@@ -143,7 +143,7 @@ describe(WINDOW *dialog,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
 	DLG_A11Y *hour = describe_box(top, hr_box, _("Hour"), 'H', state == sHR);

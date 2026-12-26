@@ -461,7 +461,7 @@ describe(WINDOW *dialog,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
 	DLG_A11Y *current = NULL;
@@ -483,12 +483,12 @@ describe(WINDOW *dialog,
 		/* these only are labels, or fields that cannot be reached */
 		if (label == NULL && (value == NULL || is_hidden(item)))
 		    continue;
-		node = dlg_a11y_add(top, OSC508_TEXT, "field", n);
+		node = dlg_a11y_add(top, OSC508_ROLE_TEXT, "field", n);
 		node->label = (label != NULL) ? label : value;
 		if (label != NULL && !is_hidden(item))
 		    node->value = value;
 	    } else {
-		node = dlg_a11y_add(top, OSC508_TEXTBOX, "field", n);
+		node = dlg_a11y_add(top, OSC508_ROLE_TEXTBOX, "field", n);
 		node->label = name;
 		if (dialog_vars.item_help)
 		    node->description = dlg_a11y_text(item->help);

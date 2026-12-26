@@ -67,7 +67,7 @@ struct _dlg_a11y_tree {
     int size;
 };
 
-static struct osc508 *session;
+static struct osc508_client *client;
 static DLG_A11Y_TREE *shown;	/* describes the current widget */
 static DLG_A11Y_TREE *making;	/* between dlg_a11y_begin and dlg_a11y_end */
 static bool unsent;
@@ -266,7 +266,7 @@ add_text(DLG_A11Y * parent, const char *name, int index, const char *string)
     DLG_A11Y *result = NULL;
 
     if (label != NULL) {
-	result = dlg_a11y_add(parent, OSC508_TEXT, name, index);
+	result = dlg_a11y_add(parent, OSC508_ROLE_TEXT, name, index);
 	result->label = label;
     }
     return result;
@@ -285,7 +285,7 @@ dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char
     DLG_A11Y *result;
     int names = 0;
 
-    if (session == NULL || osc508_supported(session) == 0)
+    if (client == NULL || osc508_supported(client) == 0)
 	return NULL;
 
     making = dlg_calloc(DLG_A11Y_TREE, 1);
@@ -294,7 +294,7 @@ dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char
     making->tree = osc508_tree_new();
     assert_ptr(making->tree, "dlg_a11y_begin");
 
-    root = dlg_a11y_add(NULL, OSC508_GENERIC, "screen", -1);
+    root = dlg_a11y_add(NULL, OSC508_ROLE_GENERIC, "screen", -1);
     (void) add_text(root, "backtitle", -1, dialog_vars.backtitle);
 
     /* all widgets share what is above */
@@ -306,7 +306,7 @@ dlg_a11y_begin(WINDOW *win, enum osc508_role role, const char *title, const char
     if (add_text(result, "title", -1, title) != NULL)
 	result->labelled_by[names++] = dlg_a11y_key("title");
 
-    if (role == OSC508_ALERTDIALOG) {
+    if (role == OSC508_ROLE_ALERTDIALOG) {
 	result->description = dlg_a11y_text(prompt);
 	if (prompt != NULL) {
 	    char *copy = dlg_strclone(prompt);
@@ -368,7 +368,7 @@ void
 dlg_a11y_click(DLG_A11Y * node, int code)
 {
     find_part(making, node, NULL)->click = code;
-    node->actions |= OSC508_CLICK;
+    node->actions |= OSC508_ACTION_CLICK;
 }
 
 /*
@@ -381,7 +381,7 @@ dlg_a11y_steps(DLG_A11Y * node, int up, int down)
 
     part->up = up;
     part->down = down;
-    node->actions |= OSC508_INCREMENT | OSC508_DECREMENT;
+    node->actions |= OSC508_ACTION_INCREMENT | OSC508_ACTION_DECREMENT;
 }
 
 /*
@@ -394,7 +394,7 @@ dlg_a11y_buttons(DLG_A11Y * parent, const char **labels, int selected)
     int n;
 
     for (n = 0; labels != NULL && labels[n] != NULL; ++n) {
-	DLG_A11Y *node = dlg_a11y_add(parent, OSC508_BUTTON, "button", n);
+	DLG_A11Y *node = dlg_a11y_add(parent, OSC508_ROLE_BUTTON, "button", n);
 	int y, x, width;
 
 	node->label = dlg_a11y_text(labels[n]);
@@ -487,7 +487,7 @@ dlg_a11y_lines(DLG_A11Y * parent, WINDOW *win, int rows, bool changes)
 		sprintf(name, "line:%lx:%d", hash, copy++);
 	    } while (find_part(making, NULL, dlg_a11y_key(name)) != NULL);
 
-	    node = dlg_a11y_add(parent, OSC508_TEXT, name, -1);
+	    node = dlg_a11y_add(parent, OSC508_ROLE_TEXT, name, -1);
 	    node->label = label;
 	    dlg_a11y_bounds(node, win, row, 0, 1, cols);
 	    if (changes && shown != NULL && shown->win == making->win
@@ -603,13 +603,13 @@ on_action(void *user, const struct osc508_action *request)
     (void) user;
     if (part != NULL && part->node != NULL) {
 	switch (request->name) {
-	case OSC508_CLICK:
+	case OSC508_ACTION_CLICK:
 	    action = part->click;
 	    break;
-	case OSC508_INCREMENT:
+	case OSC508_ACTION_INCREMENT:
 	    action = part->up;
 	    break;
-	case OSC508_DECREMENT:
+	case OSC508_ACTION_DECREMENT:
 	    action = part->down;
 	    break;
 	}
@@ -624,7 +624,7 @@ dlg_a11y_open(void)
     struct osc508_options options;
     int enabled = 1;
 
-    if (session != NULL
+    if (client != NULL
 	|| (dlg_getenv_num("DIALOG_OSC508", &enabled) && !enabled))
 	return;
 
@@ -633,13 +633,13 @@ dlg_a11y_open(void)
     options.on_demand = on_demand;
     options.on_action = on_action;
 
-    session = osc508_new(fileno(stdin),
-			 fileno(dialog_state.screen_output),
-			 &options);
-    if (session != NULL) {
+    client = osc508_new(fileno(stdin),
+			fileno(dialog_state.screen_output),
+			&options);
+    if (client != NULL) {
 	(void) define_key(CSI_MESSAGE, KEY_CSI_MESSAGE);
 	(void) define_key(OSC_MESSAGE, KEY_OSC_MESSAGE);
-	osc508_start(session);
+	osc508_start(client);
     }
 #endif
 }
@@ -651,8 +651,8 @@ dlg_a11y_open(void)
 void
 dlg_a11y_close(void)
 {
-    osc508_close(session);
-    session = NULL;
+    osc508_close(client);
+    client = NULL;
     free_tree(shown);
     shown = NULL;
     unsent = FALSE;
@@ -676,18 +676,18 @@ dlg_a11y_message(WINDOW *win, int key)
 
     if (start != NULL) {
 	result = TRUE;
-	if (session != NULL) {
-	    enum osc508_input found = osc508_feed(session, start, strlen(start));
+	if (client != NULL) {
+	    enum osc508_input found = osc508_feed(client, start, strlen(start));
 	    int save = wgetdelay(win);
 	    int later = ERR;
 
 	    wtimeout(win, MESSAGE_TIMEOUT);
-	    while (found == OSC508_PARTIAL && (key = wgetch(win)) != ERR) {
+	    while (found == OSC508_INPUT_PARTIAL && (key = wgetch(win)) != ERR) {
 		if (key >= KEY_MIN) {
 		    later = key;	/* the window was resized */
 		} else {
 		    char ch = (char) key;
-		    found = osc508_feed(session, &ch, 1);
+		    found = osc508_feed(client, &ch, 1);
 		}
 	    }
 	    wtimeout(win, save);
@@ -724,7 +724,7 @@ say(char *string)
 	}
 	save = string[len];
 	string[len] = '\0';
-	(void) osc508_announce(session, string, 0);
+	(void) osc508_announce(client, string, OSC508_PRIORITY_POLITE);
 	string[len] = save;
 	string += len;
     }
@@ -736,14 +736,14 @@ say(char *string)
 void
 dlg_a11y_flush(WINDOW *win)
 {
-    if (unsent && session != NULL) {
+    if (unsent && client != NULL) {
 	unsent = FALSE;
-	if (osc508_wanted(session)) {
+	if (osc508_wanted(client)) {
 	    enum osc508_error code;
 
 	    (void) wrefresh(win);
 	    (void) fflush(dialog_state.screen_output);
-	    code = osc508_publish(session, shown->tree);
+	    code = osc508_publish(client, shown->tree);
 	    if (code != OSC508_OK) {
 		DLG_TRACE(("# dlg_a11y_flush: %s\n", osc508_strerror(code)));
 	    }
@@ -817,17 +817,17 @@ dlg_a11y_wait(WINDOW *win)
 #if USE_OSC508
     static bool waited = FALSE;
 
-    if (session != NULL && !waited) {
+    if (client != NULL && !waited) {
 	int limit = SUPPORT_TIMEOUT;
 	int save = wgetdelay(win);
 
 	waited = TRUE;
-	while (limit > 0 && !osc508_wanted(session)) {
+	while (limit > 0 && !osc508_wanted(client)) {
 	    struct timeval before, after;
-	    bool unknown = (osc508_supported(session) < 0);
+	    bool unknown = (osc508_supported(client) < 0);
 	    int key;
 
-	    if (!unknown && osc508_supported(session) == 0)
+	    if (!unknown && osc508_supported(client) == 0)
 		break;
 	    (void) gettimeofday(&before, NULL);
 	    wtimeout(win, limit);
@@ -838,7 +838,7 @@ dlg_a11y_wait(WINDOW *win)
 	    if (key == ERR)
 		break;
 	    (void) dlg_a11y_message(win, key);
-	    if (unknown && osc508_supported(session) > 0)
+	    if (unknown && osc508_supported(client) > 0)
 		limit = DEMAND_TIMEOUT;
 	}
 	wtimeout(win, save);
@@ -855,7 +855,7 @@ void
 dlg_a11y_announce(WINDOW *win, const char *title, const char *string)
 {
     dlg_a11y_wait(win);
-    if (session != NULL && osc508_wanted(session)) {
+    if (client != NULL && osc508_wanted(client)) {
 	const char *parts[2];
 	int n;
 

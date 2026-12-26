@@ -151,17 +151,17 @@ describe(ALL_DATA * data,
 	 const char **buttons,
 	 int button)
 {
-    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
-	DLG_A11Y *list = dlg_a11y_add(top, OSC508_LISTBOX, "list", -1);
+	DLG_A11Y *list = dlg_a11y_add(top, OSC508_ROLE_LISTBOX, "list", -1);
 	DLG_A11Y *current = NULL;
 	int i;
 
 	list->labelled_by[0] = dlg_a11y_key("prompt");
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;
-	    DLG_A11Y *item = dlg_a11y_item(list, OSC508_OPTION,
+	    DLG_A11Y *item = dlg_a11y_item(list, OSC508_ROLE_OPTION,
 					   &data->items[ii], ii);
 	    item->selected = OSC508_BOOL(i == choice);
 	    item->pos = ii + 1;
@@ -187,10 +187,10 @@ describe_edit(ALL_DATA * data,
 	      const char *value,
 	      int offset)
 {
-    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, data->title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_ROLE_DIALOG, data->title, NULL);
 
     if (top != NULL) {
-	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "rename", -1);
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_ROLE_TEXTBOX, "rename", -1);
 
 	field->label = dlg_a11y_text(item->name);
 	dlg_a11y_edit(field, value, offset, FALSE);

@@ -511,7 +511,7 @@ describe(ALL_DATA * all,
 	 const char **buttons,
 	 int button)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
 	DLG_A11Y *current = NULL;
@@ -521,7 +521,7 @@ describe(ALL_DATA * all,
 
 	for (selected = 0; selected < 2; ++selected) {
 	    MY_DATA *data = all->list + selected;
-	    DLG_A11Y *list = dlg_a11y_add(top, OSC508_LISTBOX, "list", selected);
+	    DLG_A11Y *list = dlg_a11y_add(top, OSC508_ROLE_LISTBOX, "list", selected);
 	    int top_row = MAX(0, index2row(all, data->top_index, selected));
 	    int size = 0;
 	    int row;
@@ -534,7 +534,7 @@ describe(ALL_DATA * all,
 	    for (row = 0; row < all->use_height && row + top_row < size; ++row) {
 		int index = (int) (myItem(data, row + top_row) - all->items);
 		int click = row + top_row - base;
-		DLG_A11Y *item = dlg_a11y_item(list, OSC508_OPTION,
+		DLG_A11Y *item = dlg_a11y_item(list, OSC508_ROLE_OPTION,
 					       all->items + index, index);
 
 		item->selected = OSC508_BOOL(index == choice);

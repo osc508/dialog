@@ -193,8 +193,8 @@ dialog_pause(const char *title,
 	     (result == DLG_EXIT_UNKNOWN) && (step < 1000);
 	     step += MY_TIMEOUT) {
 
-	    if ((top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, prompt)) != NULL) {
-		DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_PROGRESSBAR, "gauge", -1);
+	    if ((top = dlg_a11y_begin(dialog, OSC508_ROLE_ALERTDIALOG, title, prompt)) != NULL) {
+		DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_ROLE_PROGRESSBAR, "gauge", -1);
 		DLG_A11Y *current = dlg_a11y_buttons(top, buttons, MAX(button, 0));
 
 		gauge->label = dlg_a11y_text(_("Seconds left"));

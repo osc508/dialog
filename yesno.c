@@ -105,7 +105,7 @@ dialog_yesno(const char *title, const char *cprompt, int height, int width)
 	    dlg_trace_win(dialog);
 	    show = FALSE;
 	}
-	if ((top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, prompt)) != NULL)
+	if ((top = dlg_a11y_begin(dialog, OSC508_ROLE_ALERTDIALOG, title, prompt)) != NULL)
 	    dlg_a11y_end(dlg_a11y_buttons(top, buttons, MAX(button, 0)));
 
 	key = dlg_mouse_wgetch(dialog, &fkey);

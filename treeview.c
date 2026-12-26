@@ -149,10 +149,10 @@ describe(ALL_DATA * data,
 	 const char **buttons,
 	 int button)
 {
-    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(data->dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
-	DLG_A11Y *tree = dlg_a11y_add(top, OSC508_TREE, "list", -1);
+	DLG_A11Y *tree = dlg_a11y_add(top, OSC508_ROLE_TREE, "list", -1);
 	DLG_A11Y *current = NULL;
 	int i;
 
@@ -161,7 +161,7 @@ describe(ALL_DATA * data,
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;
 	    DIALOG_LISTITEM *data_item = &data->items[ii];
-	    DLG_A11Y *item = dlg_a11y_add(tree, OSC508_TREEITEM, "item", ii);
+	    DLG_A11Y *item = dlg_a11y_add(tree, OSC508_ROLE_TREEITEM, "item", ii);
 
 	    item->label = dlg_a11y_text(dialog_vars.no_items
 					? data_item->name

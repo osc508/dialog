@@ -618,7 +618,7 @@ WeekStart(void)
 static DLG_A11Y *
 describe_box(DLG_A11Y * top, BOX * data, const char *label, int code, bool active)
 {
-    DLG_A11Y *result = dlg_a11y_add(top, OSC508_SPINBUTTON, "box", code);
+    DLG_A11Y *result = dlg_a11y_add(top, OSC508_ROLE_SPINBUTTON, "box", code);
 
     result->label = dlg_a11y_text(label);
     dlg_a11y_bounds(result, data->window, 0, 0, data->height, data->width);
@@ -642,7 +642,7 @@ describe(WINDOW *dialog,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
 	int last = days_per_month(current->tm_year + 1900, current->tm_mon);
@@ -651,7 +651,7 @@ describe(WINDOW *dialog,
 	int code = DLGK_MOUSE(KEY_MAX) + day_cell_number(current);
 	DLG_A11Y *month = describe_box(top, mn_box, _("Month"), 'M', state == sMONTH);
 	DLG_A11Y *year = describe_box(top, yr_box, _("Year"), 'Y', state == sYEAR);
-	DLG_A11Y *grid = dlg_a11y_add(top, OSC508_GRID, "days", -1);
+	DLG_A11Y *grid = dlg_a11y_add(top, OSC508_ROLE_GRID, "days", -1);
 	DLG_A11Y *row = NULL;
 	DLG_A11Y *today = NULL;
 	DLG_A11Y *button;
@@ -671,7 +671,7 @@ describe(WINDOW *dialog,
 	    DLG_A11Y *node;
 
 	    if (row == NULL || (cell % MAX_DAYS) == 0)
-		row = dlg_a11y_add(grid, OSC508_ROW, "week", cell / MAX_DAYS);
+		row = dlg_a11y_add(grid, OSC508_ROLE_ROW, "week", cell / MAX_DAYS);
 
 	    /* the weekday is in the heading, where nobody would hear it */
 	    that.tm_mday = day;
@@ -679,7 +679,7 @@ describe(WINDOW *dialog,
 	    if (strftime(buffer, sizeof(buffer), "%A %e %B %Y", &that) == 0)
 		sprintf(buffer, "%d", day);
 
-	    node = dlg_a11y_add(row, OSC508_GRIDCELL, "day", day);
+	    node = dlg_a11y_add(row, OSC508_ROLE_GRIDCELL, "day", day);
 	    node->label = dlg_a11y_text(buffer);
 	    node->selected = OSC508_BOOL(day == current->tm_mday);
 	    osc508_set_cell(node, cell / MAX_DAYS, cell % MAX_DAYS);

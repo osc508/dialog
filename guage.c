@@ -120,10 +120,10 @@ decode_percent(const char *buffer)
 static void
 describe(const MY_OBJ * obj)
 {
-    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, obj->title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_ROLE_DIALOG, obj->title, NULL);
 
     if (top != NULL) {
-	DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_PROGRESSBAR, "gauge", -1);
+	DLG_A11Y *gauge = dlg_a11y_add(top, OSC508_ROLE_PROGRESSBAR, "gauge", -1);
 
 	gauge->label = dlg_a11y_text(obj->prompt);
 	if (gauge->label == NULL)

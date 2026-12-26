@@ -465,10 +465,10 @@ print_line(MY_OBJ * obj, int row, int width)
 static void
 describe(MY_OBJ * obj, WINDOW *dialog, const char *title, int button, bool changes)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ALERTDIALOG, title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_ALERTDIALOG, title, NULL);
 
     if (top != NULL) {
-	DLG_A11Y *page = dlg_a11y_add(top, OSC508_DOCUMENT, "page", -1);
+	DLG_A11Y *page = dlg_a11y_add(top, OSC508_ROLE_DOCUMENT, "page", -1);
 
 	top->described_by[0] = "page";
 	page->label = dlg_a11y_text(title);

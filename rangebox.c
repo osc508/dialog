@@ -162,10 +162,10 @@ describe(VALUE * data,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(data->window, OSC508_DIALOG, title, prompt);
+    DLG_A11Y *top = dlg_a11y_begin(data->window, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
-	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_SLIDER, "slider", -1);
+	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_ROLE_SLIDER, "slider", -1);
 
 	slider->labelled_by[0] = dlg_a11y_key("prompt");
 	osc508_set_number(slider, data->current, data->min_value, data->max_value);

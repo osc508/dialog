@@ -3,11 +3,11 @@
  *
  * OSC 508 is a draft escape sequence protocol that lets a terminal program
  * describe its interface using semantics similar to ARIA alongside each frame
- * it draws. This follows draft 0.3.17, https://osc508.github.io/spec/, and §
+ * it draws. This follows draft 0.3.18, https://osc508.github.io/spec/, and §
  * refers to its sections.
  *
  * Copy osc508.h and osc508.c into your program. They need C99, POSIX and
- * the maths library, and nothing else. A session belongs to one thread at a time.
+ * the maths library, and nothing else. A client belongs to one thread at a time.
  *
  * Copyright (c) 2026 Henry Catalini Smith. MIT licence, see the end of the file.
  */
@@ -29,43 +29,46 @@ extern "C" {
 
 /* What an element is. Roles are ARIA's (§7.6). */
 enum osc508_role {
-	OSC508_GENERIC,
+	OSC508_ROLE_GENERIC,
 	/* Structure */
-	OSC508_GROUP, OSC508_REGION, OSC508_HEADING, OSC508_PARAGRAPH, OSC508_TEXT,
-	OSC508_SEPARATOR, OSC508_TOOLBAR, OSC508_DOCUMENT, OSC508_LOG, OSC508_STATUS,
-	OSC508_ALERT, OSC508_TIMER, OSC508_FIGURE, OSC508_IMAGE, OSC508_NOTE, OSC508_CODE,
-	OSC508_TERMINAL,
+	OSC508_ROLE_GROUP, OSC508_ROLE_REGION, OSC508_ROLE_HEADING, OSC508_ROLE_PARAGRAPH,
+	OSC508_ROLE_TEXT, OSC508_ROLE_SEPARATOR, OSC508_ROLE_TOOLBAR, OSC508_ROLE_DOCUMENT,
+	OSC508_ROLE_LOG, OSC508_ROLE_STATUS, OSC508_ROLE_ALERT, OSC508_ROLE_TIMER,
+	OSC508_ROLE_FIGURE, OSC508_ROLE_IMAGE, OSC508_ROLE_NOTE, OSC508_ROLE_CODE,
+	OSC508_ROLE_TERMINAL,
 	/* Widgets */
-	OSC508_BUTTON, OSC508_LINK, OSC508_CHECKBOX, OSC508_RADIO, OSC508_RADIOGROUP,
-	OSC508_SWITCH, OSC508_TEXTBOX, OSC508_SEARCHBOX, OSC508_COMBOBOX, OSC508_SLIDER,
-	OSC508_SPINBUTTON, OSC508_PROGRESSBAR, OSC508_METER, OSC508_SCROLLBAR,
+	OSC508_ROLE_BUTTON, OSC508_ROLE_LINK, OSC508_ROLE_CHECKBOX, OSC508_ROLE_RADIO,
+	OSC508_ROLE_RADIOGROUP, OSC508_ROLE_SWITCH, OSC508_ROLE_TEXTBOX, OSC508_ROLE_SEARCHBOX,
+	OSC508_ROLE_COMBOBOX, OSC508_ROLE_SLIDER, OSC508_ROLE_SPINBUTTON,
+	OSC508_ROLE_PROGRESSBAR, OSC508_ROLE_METER, OSC508_ROLE_SCROLLBAR,
 	/* Composite */
-	OSC508_LIST, OSC508_LISTITEM, OSC508_LISTBOX, OSC508_OPTION, OSC508_MENU,
-	OSC508_MENUBAR, OSC508_MENUITEM, OSC508_MENUITEMCHECKBOX, OSC508_MENUITEMRADIO,
-	OSC508_TABLIST, OSC508_TAB, OSC508_TABPANEL, OSC508_TREE, OSC508_TREEITEM,
-	OSC508_TABLE, OSC508_GRID, OSC508_ROW, OSC508_ROWGROUP, OSC508_CELL,
-	OSC508_GRIDCELL, OSC508_COLUMNHEADER, OSC508_ROWHEADER,
+	OSC508_ROLE_LIST, OSC508_ROLE_LISTITEM, OSC508_ROLE_LISTBOX, OSC508_ROLE_OPTION,
+	OSC508_ROLE_MENU, OSC508_ROLE_MENUBAR, OSC508_ROLE_MENUITEM,
+	OSC508_ROLE_MENUITEMCHECKBOX, OSC508_ROLE_MENUITEMRADIO, OSC508_ROLE_TABLIST,
+	OSC508_ROLE_TAB, OSC508_ROLE_TABPANEL, OSC508_ROLE_TREE, OSC508_ROLE_TREEITEM,
+	OSC508_ROLE_TABLE, OSC508_ROLE_GRID, OSC508_ROLE_ROW, OSC508_ROLE_ROWGROUP,
+	OSC508_ROLE_CELL, OSC508_ROLE_GRIDCELL, OSC508_ROLE_COLUMNHEADER, OSC508_ROLE_ROWHEADER,
 	/* Windows */
-	OSC508_DIALOG, OSC508_ALERTDIALOG, OSC508_TOOLTIP
+	OSC508_ROLE_DIALOG, OSC508_ROLE_ALERTDIALOG, OSC508_ROLE_TOOLTIP
 };
 
 /* The standard actions (§9.1). Combine the ones an element accepts with |. */
 enum {
-	OSC508_CLICK = 1 << 0,
-	OSC508_FOCUS = 1 << 1,
-	OSC508_EXPAND = 1 << 2,
-	OSC508_COLLAPSE = 1 << 3,
-	OSC508_INCREMENT = 1 << 4,
-	OSC508_DECREMENT = 1 << 5,
-	OSC508_SCROLL_INTO_VIEW = 1 << 6,
-	OSC508_SCROLL_UP = 1 << 7,
-	OSC508_SCROLL_DOWN = 1 << 8,
-	OSC508_SHOW_CONTEXT_MENU = 1 << 9,
-	OSC508_DISMISS = 1 << 10,
-	OSC508_CUSTOM = 1 << 11, /* set for you when there are custom_actions */
+	OSC508_ACTION_CLICK = 1 << 0,
+	OSC508_ACTION_FOCUS = 1 << 1,
+	OSC508_ACTION_EXPAND = 1 << 2,
+	OSC508_ACTION_COLLAPSE = 1 << 3,
+	OSC508_ACTION_INCREMENT = 1 << 4,
+	OSC508_ACTION_DECREMENT = 1 << 5,
+	OSC508_ACTION_SCROLL_INTO_VIEW = 1 << 6,
+	OSC508_ACTION_SCROLL_UP = 1 << 7,
+	OSC508_ACTION_SCROLL_DOWN = 1 << 8,
+	OSC508_ACTION_SHOW_CONTEXT_MENU = 1 << 9,
+	OSC508_ACTION_DISMISS = 1 << 10,
+	OSC508_ACTION_CUSTOM = 1 << 11, /* only in osc508_action: elements have custom_actions */
 	/* These two need text_actions in the options. */
-	OSC508_SET_VALUE = 1 << 12,
-	OSC508_SET_SELECTION = 1 << 13
+	OSC508_ACTION_SET_VALUE = 1 << 12,
+	OSC508_ACTION_SET_SELECTION = 1 << 13
 };
 
 /*
@@ -81,6 +84,18 @@ enum osc508_state {
 
 /* OSC508_TRUE or OSC508_FALSE. */
 #define OSC508_BOOL(condition) ((condition) ? OSC508_TRUE : OSC508_FALSE)
+
+/* What a tree does to the terminal's own text (§11.3). */
+enum osc508_presentation {
+	OSC508_PRESENTATION_REPLACE,   /* stands in for it, for fullscreen programs */
+	OSC508_PRESENTATION_SUPPLEMENT /* adds to it, for programs that are mostly output */
+};
+
+/* How soon an announcement is spoken (§4). */
+enum osc508_priority {
+	OSC508_PRIORITY_POLITE,   /* once the screen reader has finished speaking */
+	OSC508_PRIORITY_ASSERTIVE /* right away */
+};
 
 /* How changes to an element are announced (§7.4). */
 enum osc508_live {
@@ -108,9 +123,9 @@ struct osc508_element {
 	const char *label;
 	/*
 	 * The element's text. An empty one is sent for a textbox, a searchbox, and
-	 * an element with a caret or with OSC508_SET_VALUE and no number. A
-	 * combobox that the user types in needs one of those, or the terminal takes
-	 * it for one that only opens a menu.
+	 * an element with a caret or with OSC508_ACTION_SET_VALUE and no number.
+	 * A combobox that the user types in needs one of those, or the terminal
+	 * takes it for one that only opens a menu.
 	 */
 	const char *value;
 	const char *description;
@@ -128,7 +143,8 @@ struct osc508_element {
 	unsigned disabled : 1;
 	unsigned required : 1;
 	unsigned invalid : 1;
-	unsigned secret : 1; /* a password, whose value is never sent */
+	/* "protected" in the protocol, which is a keyword in C++. Its value is never sent. */
+	unsigned secret : 1;
 	unsigned multiline : 1;
 	unsigned multiselectable : 1;
 	unsigned readonly : 1;
@@ -147,7 +163,7 @@ struct osc508_element {
 	const char *labelled_by[4];
 	const char *described_by[4];
 	const char *controls[4];
-	const char *active;
+	const char *active_descendant;
 
 	/* Set these with the functions below, because they can be zero. */
 	unsigned has;
@@ -157,13 +173,16 @@ struct osc508_element {
 	int bounds[4];
 };
 
-/* A number, such as how far along a progress bar is, and what it can be. */
+/*
+ * A number, such as how far along a progress bar is, and what it can be. NAN
+ * leaves any of them out.
+ */
 void osc508_set_number(struct osc508_element *, double num, double min, double max);
 /* How much the number changes at a time. */
 void osc508_set_step(struct osc508_element *, double step);
 /* A caret, or a selection from anchor to caret, in code points into value. */
 void osc508_set_selection(struct osc508_element *, long anchor, long caret);
-/* A place in a table or grid, counted from 0. */
+/* A place in a table or grid, counted from 0. -1 leaves either out. */
 void osc508_set_cell(struct osc508_element *, long row, long col);
 /*
  * A rectangle of cells, relative to the program's region: the whole screen for
@@ -179,14 +198,10 @@ struct osc508_tree {
 	 * isn't in the tree, means the root.
 	 */
 	const char *focus;
-	/* Set to add the tree to the terminal's text, not replace it (§11.3). */
-	int supplement;
-	/*
-	 * For inline programs, the rows it draws in, and which of them the cursor
-	 * is on once a frame is drawn: 1 for the first, 0 for the last (§7.5).
-	 */
-	int region_rows;
-	int region_cursor;
+	enum osc508_presentation presentation;
+
+	/* Set these with osc508_set_region. */
+	int region_rows, region_cursor;
 
 	struct osc508_arena *arena; /* private */
 };
@@ -195,6 +210,13 @@ struct osc508_tree {
 struct osc508_tree *osc508_tree_new(void);
 /* Frees a tree, its elements, and the text that osc508_text made. */
 void osc508_tree_free(struct osc508_tree *);
+
+/*
+ * The rows that an inline program draws in, and which of them the cursor is on
+ * once a frame is drawn, counted from 0 (§7.5). -1 means the last one, where
+ * most inline programs leave it. A fullscreen program has no region.
+ */
+void osc508_set_region(struct osc508_tree *, int rows, int cursor);
 
 /*
  * Adds an element to the end of a parent. The first one is the root, and has no
@@ -220,16 +242,16 @@ struct osc508_action {
 	const char *key;
 	/* One of the standard actions. */
 	unsigned name;
-	/* For OSC508_CUSTOM. */
+	/* For OSC508_ACTION_CUSTOM. */
 	int custom_id;
 	/*
-	 * For OSC508_SET_VALUE: text or, if value is NULL, a number. Text has no
-	 * control characters, except for line breaks and tabs if the element is
-	 * multiline.
+	 * For OSC508_ACTION_SET_VALUE: text or, if value is NULL, a number. Text
+	 * has no control characters, except for line breaks and tabs if the element
+	 * is multiline.
 	 */
 	const char *value;
 	double num;
-	/* For OSC508_SET_SELECTION. */
+	/* For OSC508_ACTION_SET_SELECTION. */
 	long anchor, caret;
 };
 
@@ -251,8 +273,9 @@ struct osc508_options {
 	 */
 	void (*on_action)(void *user, const struct osc508_action *);
 	/*
-	 * Set if the program's input parser passes OSC sequences to osc508_feed. If
-	 * not, text actions aren't asked for (§9.3).
+	 * Set if OSC sequences in the program's input reach osc508_feed, and its own
+	 * input parser doesn't take them for typing. If not, text actions aren't
+	 * asked for (§9.3).
 	 */
 	int text_actions;
 };
@@ -260,15 +283,15 @@ struct osc508_options {
 /* What osc508_feed found. */
 enum osc508_input {
 	/* Something else was in there, so it's for the program to handle. */
-	OSC508_OTHER,
+	OSC508_INPUT_OTHER,
 	/* Nothing but whole messages from the terminal, which can be dropped. */
-	OSC508_MESSAGE,
+	OSC508_INPUT_MESSAGE,
 	/*
 	 * It ends partway through a sequence. A program that reads one byte at a
 	 * time, and knows the sequence is the terminal's, keeps going until it gets
 	 * one of the others.
 	 */
-	OSC508_PARTIAL
+	OSC508_INPUT_PARTIAL
 };
 
 enum osc508_error {
@@ -282,39 +305,39 @@ enum osc508_error {
 	OSC508_ERR_WRITE /* the terminal can't be written to: see errno */
 };
 
-/* The program's side of a session. */
-struct osc508;
+/* The program's side of the protocol. */
+struct osc508_client;
 
 /*
- * Makes a session that reads the terminal from the file descriptor in, and
+ * Makes a client that reads the terminal from the file descriptor in, and
  * writes to out. The options are copied, except for user. Nothing is written
  * until osc508_start. Returns NULL without memory for it.
  *
  * in is only read by osc508_suspend and osc508_close. Everything else comes
  * through osc508_feed.
  */
-struct osc508 *osc508_new(int in, int out, const struct osc508_options *);
+struct osc508_client *osc508_new(int in, int out, const struct osc508_options *);
 
 /*
  * Asks the terminal whether it supports the protocol. The answer comes in
  * through osc508_feed, and starts the session.
  */
-void osc508_start(struct osc508 *);
+void osc508_start(struct osc508_client *);
 
 /*
  * Takes the program's input, which can be split anywhere, and looks for the
  * terminal's messages in it.
  */
-enum osc508_input osc508_feed(struct osc508 *, const char *input, size_t length);
+enum osc508_input osc508_feed(struct osc508_client *, const char *input, size_t length);
 
 /* 1 if the terminal supports the protocol, 0 if not, -1 if it hasn't said. */
-int osc508_supported(const struct osc508 *);
+int osc508_supported(const struct osc508_client *);
 
 /*
  * Whether anything is reading trees. It's cheap, so check it before building
  * one.
  */
-int osc508_wanted(const struct osc508 *);
+int osc508_wanted(const struct osc508_client *);
 
 /*
  * Sends what has changed since the last tree. Call it after drawing a frame,
@@ -323,14 +346,23 @@ int osc508_wanted(const struct osc508 *);
  *
  * After an error, the terminal still has the last tree that could be sent.
  */
-enum osc508_error osc508_publish(struct osc508 *, const struct osc508_tree *);
+enum osc508_error osc508_publish(struct osc508_client *, const struct osc508_tree *);
+
+/*
+ * Says that there's no tree right now, such as on a screen the program can't
+ * describe yet (§4). Consumers go back to the terminal's text, and the session
+ * goes on, so publish a tree again when there is one. It does nothing if the
+ * terminal has no tree, or if no one wants trees.
+ */
+enum osc508_error osc508_clear(struct osc508_client *);
 
 /*
  * Asks for something to be said that isn't on screen as an element, such as
- * "Copied to clipboard" (§4). Where it is on screen, use a status element. An
- * assertive one interrupts. It does nothing if no one wants trees.
+ * "Copied to clipboard" (§4). Where it is on screen, use a status element. It
+ * does nothing if no one wants trees.
  */
-enum osc508_error osc508_announce(struct osc508 *, const char *text, int assertive);
+enum osc508_error osc508_announce(struct osc508_client *, const char *text,
+				   enum osc508_priority);
 
 /*
  * Ends the session before the program hands the terminal to another, such as an
@@ -338,22 +370,22 @@ enum osc508_error osc508_announce(struct osc508 *, const char *text, int asserti
  * has sent its last messages, or for a second (§6.6), so call it while the
  * terminal is still in raw mode: before endwin, for example.
  */
-void osc508_suspend(struct osc508 *);
+void osc508_suspend(struct osc508_client *);
 /* Starts a session again after osc508_suspend. */
-void osc508_resume(struct osc508 *);
+void osc508_resume(struct osc508_client *);
 
 /* Ends the session as osc508_suspend does, and frees it. NULL does nothing. */
-void osc508_close(struct osc508 *);
+void osc508_close(struct osc508_client *);
 
 /* What an error means, in English. */
 const char *osc508_strerror(enum osc508_error);
 
 /*
- * Writes a tree out for a test to compare, one element to a line, without a
- * terminal (§11.5):
+ * Writes a tree out as it would be sent, for a test to compare, one element to
+ * a line, without a terminal (§11.5):
  *
  *     group "Files"
- *       option "main.go" selected 1/2 [click] *
+ *       option "main.c" selected 1/2 [click] *
  *
  * The focus is marked with a star. Free the result. Don't log it: it has
  * everything that's on screen in it (§12.4). Returns NULL without memory.

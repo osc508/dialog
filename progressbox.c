@@ -55,10 +55,10 @@ typedef struct {
 static void
 describe(MY_OBJ * obj, const char *title, const char **buttons, int button)
 {
-    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, title, obj->prompt);
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_ROLE_DIALOG, title, obj->prompt);
 
     if (top != NULL) {
-	DLG_A11Y *log = dlg_a11y_add(top, OSC508_LOG, "log", -1);
+	DLG_A11Y *log = dlg_a11y_add(top, OSC508_ROLE_LOG, "log", -1);
 	DLG_A11Y *current = dlg_a11y_buttons(top, buttons, button);
 	/* the buttons cover the last lines */
 	int rows = getmaxy(obj->text) - ((buttons != NULL) ? 2 : 0);

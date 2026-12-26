@@ -57,10 +57,10 @@ describe(WINDOW *dialog,
 	 const char **buttons,
 	 int state)
 {
-    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_DIALOG, title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, NULL);
 
     if (top != NULL) {
-	DLG_A11Y *field = dlg_a11y_add(top, OSC508_TEXTBOX, "input", -1);
+	DLG_A11Y *field = dlg_a11y_add(top, OSC508_ROLE_TEXTBOX, "input", -1);
 	DLG_A11Y *button = dlg_a11y_buttons(top, buttons, state);
 
 	field->label = dlg_a11y_text(prompt);

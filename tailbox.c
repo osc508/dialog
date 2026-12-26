@@ -223,10 +223,10 @@ print_last_page(MY_OBJ * obj)
 static void
 describe(MY_OBJ * obj, bool changes)
 {
-    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_DIALOG, obj->title, NULL);
+    DLG_A11Y *top = dlg_a11y_begin(obj->obj.win, OSC508_ROLE_DIALOG, obj->title, NULL);
 
     if (top != NULL) {
-	DLG_A11Y *log = dlg_a11y_add(top, OSC508_LOG, "log", -1);
+	DLG_A11Y *log = dlg_a11y_add(top, OSC508_ROLE_LOG, "log", -1);
 
 	log->label = dlg_a11y_text(obj->title);
 	log->live = OSC508_LIVE_OFF;	/* only the changes are announced */
