@@ -60,8 +60,6 @@
 #define ENABLE "\033[?2508h"
 #define ENABLE_ACTIONS "\033[?2509h"
 #define ENABLE_TEXT_ACTIONS "\033[?2510h"
-/* Says that there's no tree right now (§4). */
-#define CLEAR "\033]508;t=clear\033\\"
 #define DISABLE "\033[?2508l"
 
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
@@ -537,6 +535,13 @@ struct osc508_client {
 	int wanted;
 
 	size_t chunk, message, nodes;
+	/*
+	 * The session key as a parameter (":k=1.2.3"), which every sequence has, so
+	 * that the terminal can tell the program from text that is only printed
+	 * (§6.2). Never log it. Terminals from before draft 0.3.25 have none, and
+	 * then it's empty.
+	 */
+	char key[sizeof ":k=65535.65535.65535"];
 
 	struct name **buckets;
 	size_t bucket_count, name_count;
@@ -1057,7 +1062,7 @@ static size_t at_least(unsigned long number, unsigned long unit, size_t minimum)
 /* CSI ? 508 ; kind ; ... y (§5, §9.3) */
 static void receive_numbers(struct osc508_client *s, const char *body)
 {
-	unsigned long p[6] = { 0 };
+	unsigned long p[10] = { 0 };
 	size_t count = 0;
 	for (;;) {
 		unsigned long number;
@@ -1074,6 +1079,10 @@ static void receive_numbers(struct osc508_client *s, const char *body)
 		s->chunk = at_least(p[2], 1024, MIN_CHUNK);
 		s->message = at_least(p[3], 1024, MIN_MESSAGE);
 		s->nodes = at_least(p[4], 1, MIN_NODES);
+		/* Numbers that aren't there are 0, which no part of a key is. */
+		s->key[0] = '\0';
+		if (p[6] >= 1 && p[6] <= 0xffff && p[7] >= 1 && p[7] <= 0xffff && p[8] >= 1 && p[8] <= 0xffff)
+			snprintf(s->key, sizeof s->key, ":k=%lu.%lu.%lu", p[6], p[7], p[8]);
 	} else if (p[0] == 2) {
 		/*
 		 * Only a terminal that rejected an incremental update counts against
@@ -1617,15 +1626,17 @@ static enum osc508_error make_form(const struct osc508_client *s, struct name *n
  * Writes a message as escape sequences no longer than the terminal takes
  * (§3.3), all at once.
  */
-static enum osc508_error send_message(struct osc508_client *s, const char *params, const struct buffer *json)
+static enum osc508_error send_message(struct osc508_client *s, const char *type, const struct buffer *json)
 {
 	static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	const size_t frame = strlen("\033]508;;\033\\");
 	struct buffer payload = { 0 }, out = { 0 };
 	size_t i, at;
 	enum osc508_error error = OSC508_OK;
+	char params[64];
 	if (json->failed)
 		return OSC508_ERR_MEMORY;
+	snprintf(params, sizeof params, "%s%s", type, s->key);
 	for (i = 0; i < json->length; i += 3) {
 		const unsigned char *d = (const unsigned char *)json->data + i;
 		size_t left = json->length - i;
@@ -1821,9 +1832,11 @@ enum osc508_error osc508_publish(struct osc508_client *s, const struct osc508_tr
 
 enum osc508_error osc508_clear(struct osc508_client *s)
 {
+	char clear[64];
 	if (!s->wanted || !s->shown)
 		return OSC508_OK;
-	if (!write_all(s, CLEAR, strlen(CLEAR)))
+	snprintf(clear, sizeof clear, "\033]508;t=clear%s\033\\", s->key);
+	if (!write_all(s, clear, strlen(clear)))
 		return OSC508_ERR_WRITE;
 	s->has_tree = 0;
 	s->shown = 0;
@@ -1907,6 +1920,7 @@ static void end(struct osc508_client *s)
 	s->chunk = MIN_CHUNK;
 	s->message = MIN_MESSAGE;
 	s->nodes = MIN_NODES;
+	s->key[0] = '\0';
 }
 
 void osc508_suspend(struct osc508_client *s)
