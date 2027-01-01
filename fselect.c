@@ -604,6 +604,10 @@ describe(WINDOW *dialog,
 	field->label = dlg_a11y_text((f_list->win != NULL)
 				     ? _("File")
 				     : _("Directory"));
+	/* typing moves through the lists */
+	field->controls[0] = dlg_a11y_key("dirs");
+	if (files != NULL)
+	    field->controls[1] = dlg_a11y_key("files");
 	dlg_a11y_edit(field, input, offset, FALSE);
 	dlg_a11y_bounds(field, w_text, 0, 0, 1, getmaxx(w_text));
 	dlg_a11y_click(field, DLGK_MOUSE(MOUSE_T));

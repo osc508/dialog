@@ -336,6 +336,19 @@ dlg_a11y_click(DLG_A11Y * node, int code)
 }
 
 /*
+ * Let screen readers turn the pages of a text.
+ */
+void
+dlg_a11y_pages(DLG_A11Y * node, int up, int down)
+{
+    PART *part = find_part(making, node, NULL);
+
+    part->up = up;
+    part->down = down;
+    node->actions |= OSC508_ACTION_SCROLL_UP | OSC508_ACTION_SCROLL_DOWN;
+}
+
+/*
  * Let screen readers change the value of a part.
  */
 void
@@ -561,9 +574,11 @@ on_action(void *user, const struct osc508_action *request)
 	    action = part->click;
 	    break;
 	case OSC508_ACTION_INCREMENT:
+	case OSC508_ACTION_SCROLL_UP:
 	    action = part->up;
 	    break;
 	case OSC508_ACTION_DECREMENT:
+	case OSC508_ACTION_SCROLL_DOWN:
 	    action = part->down;
 	    break;
 	}

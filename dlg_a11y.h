@@ -72,6 +72,7 @@ extern void dlg_a11y_name(DLG_A11Y * /*node*/);
 extern void dlg_a11y_number(DLG_A11Y * /*node*/, int /*number*/, int /*low*/, int /*high*/);
 extern void dlg_a11y_click(DLG_A11Y * /*node*/, int /*code*/);
 extern void dlg_a11y_steps(DLG_A11Y * /*node*/, int /*up*/, int /*down*/);
+extern void dlg_a11y_pages(DLG_A11Y * /*node*/, int /*up*/, int /*down*/);
 extern DLG_A11Y *dlg_a11y_focus(DLG_A11Y * /*item*/, DLG_A11Y * /*button*/, int /*selected*/);
 
 /* for widgets which do not wait for a key */

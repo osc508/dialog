@@ -116,6 +116,13 @@ enum osc508_popup {
 	OSC508_POPUP_DIALOG
 };
 
+/* Which way an element runs (§7.3). */
+enum osc508_orientation {
+	OSC508_ORIENTATION_UNSET,
+	OSC508_ORIENTATION_HORIZONTAL,
+	OSC508_ORIENTATION_VERTICAL
+};
+
 /* How changes to an element are announced (§7.4). */
 enum osc508_live {
 	OSC508_LIVE_UNSET,
@@ -162,6 +169,14 @@ struct osc508_element {
 	 * whether that's open now.
 	 */
 	enum osc508_popup has_popup;
+	/*
+	 * Which way it runs, if that isn't the usual way for its role. It tells
+	 * people which arrow keys to press. A slider, tablist, toolbar, menubar
+	 * and separator are usually horizontal. A scrollbar, listbox, menu and
+	 * tree are usually vertical, and a radiogroup has no usual way. Other
+	 * roles can't have it (§7.3).
+	 */
+	enum osc508_orientation orientation;
 
 	/* True or false. */
 	unsigned busy : 1;

@@ -86,6 +86,8 @@ static const char *const action_names[] = {
 
 static const char *const popup_names[] = { NULL, "menu", "listbox", "tree", "grid", "dialog" };
 
+static const char *const orientation_names[] = { NULL, "horizontal", "vertical" };
+
 static const char *const live_names[] = { NULL, "off", "polite", "assertive" };
 
 /* What is set in an element's has. */
@@ -101,6 +103,12 @@ enum {
 static const char *popup_name(enum osc508_popup popup)
 {
 	return (size_t)popup < COUNT(popup_names) ? popup_names[popup] : NULL;
+}
+
+/* NULL for one that's left out, or that isn't one. */
+static const char *orientation_name(enum osc508_orientation orientation)
+{
+	return (size_t)orientation < COUNT(orientation_names) ? orientation_names[orientation] : NULL;
 }
 
 static const char *role_name(enum osc508_role role)
@@ -163,7 +171,7 @@ static void put_number(struct buffer *b, double number)
 	int length = snprintf(text, sizeof text, "%.17g", number);
 	/* The shortest of these that means the same number. */
 	int digits;
-	int whole = fabs(number) < 1e15 && number == floor(number);
+	int whole = fabs(number) < 1e15 && number == (double)(long long)number;
 	if (whole)
 		length = snprintf(text, sizeof text, "%.0f", number); /* 10, not 1e+01 */
 	for (digits = 1; digits < 17 && !whole; digits++) {
@@ -1133,7 +1141,8 @@ static int skip_value(struct json *j, int depth)
 static int read_offset(struct json *j, long *offset)
 {
 	double number;
-	if (!read_number(j, &number) || number != floor(number) || number < 0 || number > INT_MAX)
+	if (!read_number(j, &number) || !(number >= 0 && number <= INT_MAX) ||
+	    number != (int)number)
 		return 0;
 	*offset = (long)number;
 	return 1;
@@ -1816,6 +1825,7 @@ static enum osc508_error make_form(const struct osc508_client *s, struct name *n
 	put_state(&b, "expanded", e->expanded);
 	put_state(&b, "pressed", e->pressed);
 	put_text_field(&b, "has_popup", popup_name(e->has_popup));
+	put_text_field(&b, "orientation", orientation_name(e->orientation));
 	put_flag(&b, "busy", e->busy);
 	put_flag(&b, "disabled", e->disabled);
 	put_flag(&b, "required", e->required);
@@ -2298,6 +2308,10 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 	if (popup_name(e->has_popup)) {
 		put_word(b, "has_popup=");
 		puts_to(b, popup_name(e->has_popup));
+	}
+	if (orientation_name(e->orientation)) {
+		put_word(b, "orientation=");
+		puts_to(b, orientation_name(e->orientation));
 	}
 	if (e->busy)
 		put_word(b, "busy");

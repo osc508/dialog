@@ -165,7 +165,8 @@ describe(VALUE * data,
     DLG_A11Y *top = dlg_a11y_begin(data->window, OSC508_ROLE_DIALOG, title, prompt);
 
     if (top != NULL) {
-	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_ROLE_SLIDER, "slider", -1);
+	/* left and right move through the digits, and up and down change them */
+	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_ROLE_SPINBUTTON, "slider", -1);
 
 	dlg_a11y_name(slider);
 	dlg_a11y_number(slider, data->current, data->min_value, data->max_value);
@@ -208,13 +209,13 @@ dialog_rangebox(const char *title,
 	DLG_KEYS_DATA( DLGK_ITEM_LAST,  KEY_END),
 	DLG_KEYS_DATA( DLGK_ITEM_LAST,  KEY_LL ),
 	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  '+'),
-	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  KEY_DOWN),
+	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  KEY_UP),
 	DLG_KEYS_DATA( DLGK_ITEM_PREV,  '-' ),
-	DLG_KEYS_DATA( DLGK_ITEM_PREV,  KEY_UP ),
-	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_NEXT),
-	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_NPAGE),
-	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_PPAGE ),
-	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_PREVIOUS ),
+	DLG_KEYS_DATA( DLGK_ITEM_PREV,  KEY_DOWN ),
+	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_PREVIOUS),
+	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_PPAGE),
+	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_NPAGE ),
+	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_NEXT ),
 	END_KEYS_BINDING
     };
     /* *INDENT-ON* */
