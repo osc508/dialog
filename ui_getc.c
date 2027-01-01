@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #ifdef HAVE_SYS_WAIT_H
 #include <sys/wait.h>
@@ -331,7 +332,7 @@ valid_file(FILE *fp)
 }
 
 static int
-really_getch(WINDOW *win, int *fkey)
+read_getch(WINDOW *win, int *fkey)
 {
     int ch;
 #ifdef USE_WIDE_CURSES
@@ -383,6 +384,27 @@ really_getch(WINDOW *win, int *fkey)
     *fkey = (ch > KEY_MIN && ch < KEY_MAX);
 #endif
     return ch;
+}
+
+/*
+ * Read a key, after telling the terminal what is on the screen.  The terminal
+ * may answer, or a screen reader may ask for something.
+ */
+static int
+really_getch(WINDOW *win, int *fkey)
+{
+    int ch;
+
+    do {
+	dlg_a11y_flush(win);
+	ch = read_getch(win, fkey);
+	if (*fkey == 0 || !dlg_a11y_message(win, ch))
+	    return ch;
+    } while (!dlg_a11y_asked());
+
+    /* see dlg_mouse_wgetch() */
+    last_getc = *fkey = KEY_MOUSE;
+    return KEY_MOUSE;
 }
 
 static DIALOG_CALLBACK *
@@ -504,8 +526,11 @@ dlg_getc(WINDOW *win, int *fkey)
 	    case DLGK_HELPFILE:
 		if (dialog_vars.help_file && _dlg_find_window(win)) {
 		    int yold, xold;
+		    DLG_A11Y_TREE *save;
 		    getyx(win, yold, xold);
+		    save = dlg_a11y_save();
 		    dialog_helpfile("HELP", dialog_vars.help_file, 0, 0);
+		    dlg_a11y_restore(save);
 		    dlg_raise_window(win);
 		    wmove(win, yold, xold);
 		}
@@ -611,6 +636,7 @@ dlg_killall_bg(int *retval)
 	if (dialog_state.getc_callbacks != NULL) {
 	    int pid;
 
+	    dlg_a11y_close();	/* only for programs which have the terminal */
 	    refresh();
 	    fflush(stdout);
 	    fflush(stderr);

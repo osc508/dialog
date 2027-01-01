@@ -1307,8 +1307,8 @@ you can edit it by:
 .TP 5
 left/right cursor movement to select a digit to modify
 .TP 5
-+/-
-characters to increment/decrement the digit by one
+up/down cursor movement, or the +/- characters,
+to increment/decrement the digit by one
 .TP 5
 0 through 9
 to set the digit to the given value
@@ -1321,7 +1321,7 @@ home/end
 set the value to its maximum or minimum
 .TP 5
 pageup/pagedown
-increment the value so that the slider moves by one column
+increment/decrement the value so that the slider moves by one column
 .RE
 .
 .
@@ -1394,8 +1394,8 @@ but an ESC exit status may be returned.
 A dialog is displayed which allows you to select hour, minute and second.
 If the values for hour, minute or second are missing or negative,
 the current date's corresponding values are used.
-You can increment or decrement any of those using the
-left-, up-, right- and down-arrows.
+You can increment any of those using the up-arrow,
+and decrement it using the down-arrow.
 Use tab or backtab to move between windows.
 .IP
 On exit, the result is printed in the form hour:minute:second.
@@ -1881,6 +1881,13 @@ OK (0).
 .RE
 .IP
 Normally shell scripts cannot distinguish between \-1 and 255.
+.TP 15
+\fBDIALOG_OSC508\fP
+If the terminal supports OSC 508 and a screen reader is in use,
+\fB\*p\fP tells the terminal what each widget contains,
+so that the screen reader can present it as a menu, a checklist and so on,
+rather than as lines of text.
+Set this variable to \*(``0\*('' to prevent that.
 .TP 15
 \fBDIALOG_TTY\fP
 Set this variable to \*(``1\*('' to provide compatibility with older versions

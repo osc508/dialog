@@ -25,6 +25,7 @@
  */
 
 #include <dlg_internals.h>
+#include <dlg_a11y.h>
 
 #define LLEN(n) ((n) * MIXEDGAUGE_TAGS)
 #define ItemData(i)    &items[LLEN(i)]
@@ -390,6 +391,7 @@ dialog_mixedgauge(const char *title,
 {
     DIALOG_MIXEDGAUGE dlg;
     int began = 0;
+    char status[80];
 
     DLG_TRACE(("# mixedgauge args:\n"));
     DLG_TRACE2S("title", title);
@@ -404,6 +406,8 @@ dialog_mixedgauge(const char *title,
 			 width, item_no, items);
 
     dlg_update_mixedgauge(&dlg, percent);
+    sprintf(status, "%d%%", percent);
+    dlg_a11y_announce(dlg.dialog, title, status);
 
     return dlg_finish_mixedgauge(&dlg, DLG_EXIT_OK);
 }

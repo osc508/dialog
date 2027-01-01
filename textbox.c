@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define PAGE_LENGTH	(height - 4)
 #define PAGE_WIDTH	(width - 2)
@@ -458,6 +459,101 @@ print_line(MY_OBJ * obj, int row, int width)
 }
 
 /*
+ * Count the lines from the given position in the file to its end.  A newline
+ * at the end of the file ends its last line, and does not begin another one.
+ */
+static long
+count_lines(MY_OBJ * obj, long from)
+{
+    char buffer[BUF_SIZE];
+    char last = '\n';
+    long save = ftell_obj(obj);
+    long result = 0;
+    ssize_t size;
+
+    lseek_set(obj, from);
+    while ((size = read(obj->fd, buffer, sizeof(buffer))) > 0) {
+	ssize_t n;
+
+	for (n = 0; n < size; ++n) {
+	    if (buffer[n] == '\n')
+		++result;
+	}
+	last = buffer[size - 1];
+    }
+    lseek_set(obj, save);
+    return result + (last != '\n');
+}
+
+/*
+ * Say which lines of the file are shown, e.g., "lines 11 to 20 of 48".
+ */
+static const char *
+describe_position(MY_OBJ * obj, DLG_A11Y * page)
+{
+    long total = count_lines(obj, 0L);
+    long last = total;
+    long first;
+    long shown = obj->page_length;
+    char buffer[120];
+
+    if (obj->end_reached) {
+	long size = obj->bytes_read;
+
+	/* the page also has the empty line after the last newline */
+	if (size > 0 && obj->buf != NULL && obj->buf[size - 1] == '\n')
+	    --shown;
+    } else {
+	long n;
+
+	/* leave out what is in the buffer after this page, and after that */
+	last -= count_lines(obj, ftell_obj(obj));
+	for (n = obj->in_buf; n < obj->bytes_read; ++n) {
+	    if (obj->buf[n] == '\n')
+		--last;
+	}
+	/* the last line of the file may have no newline */
+	if (ftell_obj(obj) >= obj->file_size
+	    && obj->bytes_read > obj->in_buf
+	    && obj->buf[obj->bytes_read - 1] != '\n')
+	    --last;
+    }
+    first = last - shown + 1;
+    if (first < 1)
+	first = 1;
+    if (total <= 0 || (first == 1 && last == total))
+	return page->description;
+
+    sprintf(buffer, _("lines %ld to %ld of %ld"), first, last, total);
+    return dlg_a11y_text(buffer);
+}
+
+/*
+ * Describe the widget to screen readers.  They read the first page when the
+ * widget opens, and after that the lines which are scrolled into view.
+ */
+static void
+describe(MY_OBJ * obj, WINDOW *dialog, const char *title, int button, bool changes)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_ALERTDIALOG, title, NULL);
+
+    if (top != NULL) {
+	DLG_A11Y *page = dlg_a11y_add(top, OSC508_ROLE_DOCUMENT, "page", -1);
+
+	top->described_by[0] = dlg_a11y_key("page");
+	page->label = dlg_a11y_text(title);
+	page->description = describe_position(obj, page);
+	dlg_a11y_pages(page, DLGK_PAGE_PREV, DLGK_PAGE_NEXT);
+	dlg_a11y_bounds(page, obj->text, 0, 0,
+			getmaxy(obj->text), getmaxx(obj->text));
+	dlg_a11y_lines(page, obj->text, getmaxy(obj->text), changes);
+	dlg_a11y_end(dlg_a11y_focus(page,
+				    dlg_a11y_buttons(top, obj->buttons, button),
+				    button));
+    }
+}
+
+/*
  * Print a new page of text.
  */
 static void
@@ -732,6 +828,7 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
     int key, fkey;
     int next = 0;
     int i, passed_end;
+    int last_hscroll;
     char search_term[MAX_LEN + 1];
     MY_OBJ obj;
     WINDOW *dialog;
@@ -803,6 +900,7 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
 
     dlg_attr_clear(obj.text, PAGE_LENGTH, PAGE_WIDTH, dialog_attr);
 
+    last_hscroll = obj.hscroll;
     while (result == DLG_EXIT_UNKNOWN) {
 	int code;
 
@@ -851,6 +949,8 @@ dialog_textbox(const char *title, const char *filename, int height, int width)
 	moved = FALSE;		/* assume we'll not move */
 	next = 0;		/* ...but not scroll by a line */
 
+	describe(&obj, dialog, title, button, obj.hscroll == last_hscroll);
+	last_hscroll = obj.hscroll;
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_ok_button_key(result, &button, &key, &fkey))

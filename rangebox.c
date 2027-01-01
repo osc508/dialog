@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #define ONE_HIGH 1
 
@@ -152,6 +153,34 @@ draw_value(VALUE * data, int value)
 }
 
 /*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(VALUE * data,
+	 const char *title,
+	 const char *prompt,
+	 const char **buttons,
+	 int state)
+{
+    DLG_A11Y *top = dlg_a11y_begin(data->window, OSC508_ROLE_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	/* left and right move through the digits, and up and down change them */
+	DLG_A11Y *slider = dlg_a11y_add(top, OSC508_ROLE_SPINBUTTON, "slider", -1);
+
+	dlg_a11y_name(slider);
+	dlg_a11y_number(slider, data->current, data->min_value, data->max_value);
+	osc508_set_step(slider, 1);
+	dlg_a11y_steps(slider, DLGK_ITEM_NEXT, DLGK_ITEM_PREV);
+	dlg_a11y_bounds(slider, data->window, data->slide_y, data->slide_x,
+			1, data->slide_len);
+	dlg_a11y_end(dlg_a11y_focus(slider,
+				    dlg_a11y_buttons(top, buttons, state),
+				    state));
+    }
+}
+
+/*
  * Allow the user to select from a range of values, e.g., using a slider.
  */
 int
@@ -180,13 +209,13 @@ dialog_rangebox(const char *title,
 	DLG_KEYS_DATA( DLGK_ITEM_LAST,  KEY_END),
 	DLG_KEYS_DATA( DLGK_ITEM_LAST,  KEY_LL ),
 	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  '+'),
-	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  KEY_DOWN),
+	DLG_KEYS_DATA( DLGK_ITEM_NEXT,  KEY_UP),
 	DLG_KEYS_DATA( DLGK_ITEM_PREV,  '-' ),
-	DLG_KEYS_DATA( DLGK_ITEM_PREV,  KEY_UP ),
-	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_NEXT),
-	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_NPAGE),
-	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_PPAGE ),
-	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_PREVIOUS ),
+	DLG_KEYS_DATA( DLGK_ITEM_PREV,  KEY_DOWN ),
+	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_PREVIOUS),
+	DLG_KEYS_DATA( DLGK_PAGE_NEXT,  KEY_PPAGE),
+	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_NPAGE ),
+	DLG_KEYS_DATA( DLGK_PAGE_PREV,  KEY_NEXT ),
 	END_KEYS_BINDING
     };
     /* *INDENT-ON* */
@@ -309,6 +338,7 @@ dialog_rangebox(const char *title,
 	    wmove(dialog, data.slide_y, data.value_x + data.value_col);
 	}
 
+	describe(&data, title, prompt, buttons, state);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))

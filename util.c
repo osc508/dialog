@@ -26,6 +26,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 #if defined(NCURSES_VERSION)
 #define CAN_KEEP_TITE 1
@@ -421,6 +422,8 @@ init_dialog(FILE *input, FILE *output)
 
     /* Set screen to screen attribute */
     dlg_clear();
+
+    dlg_a11y_open();
 }
 
 void
@@ -629,6 +632,7 @@ end_dialog(void)
 	    wrefresh(stdscr);
 	}
 	mouse_close();
+	dlg_a11y_close();
 	(void) endwin();
 	(void) fflush(stdout);
     }
@@ -2292,6 +2296,8 @@ void
 dlg_del_window(WINDOW *win)
 {
     DIALOG_WINDOWS *p, *q, *r;
+
+    dlg_a11y_forget(win);
 
     /*
      * If --keep-window was set, do not delete/repaint the windows.

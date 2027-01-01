@@ -23,6 +23,7 @@
 
 #include <dlg_internals.h>
 #include <dlg_keys.h>
+#include <dlg_a11y.h>
 
 /*
  * Visually like menubox, but two columns.
@@ -499,6 +500,64 @@ fill_both_sides(ALL_DATA * all)
 }
 
 /*
+ * Describe the widget to screen readers.
+ */
+static void
+describe(ALL_DATA * all,
+	 WINDOW *dialog,
+	 const char *title,
+	 const char *prompt,
+	 int choice,
+	 const char **buttons,
+	 int button)
+{
+    DLG_A11Y *top = dlg_a11y_begin(dialog, OSC508_ROLE_DIALOG, title, prompt);
+
+    if (top != NULL) {
+	DLG_A11Y *current = NULL;
+	int which = (all->items[choice].state != 0);
+	int base = MAX(0, index2row(all, all->list[which].top_index, which));
+	int selected;
+
+	for (selected = 0; selected < 2; ++selected) {
+	    MY_DATA *data = all->list + selected;
+	    DLG_A11Y *list = dlg_a11y_add(top, OSC508_ROLE_LISTBOX, "list", selected);
+	    int top_row = MAX(0, index2row(all, data->top_index, selected));
+	    int size = 0;
+	    int row;
+
+	    list->label = dlg_a11y_text(selected ? _("Selected") : _("Available"));
+	    dlg_a11y_bounds(list, data->win, 0, 0,
+			    getmaxy(data->win), getmaxx(data->win));
+	    while (myItem(data, size) != NULL)
+		++size;
+	    for (row = 0; row < all->use_height && row + top_row < size; ++row) {
+		int index = (int) (myItem(data, row + top_row) - all->items);
+		int click = row + top_row - base;
+		DLG_A11Y *item = dlg_a11y_item(list, OSC508_ROLE_OPTION,
+					       all->items + index, index);
+
+		item->selected = OSC508_BOOL(index == choice);
+		item->pos = row + top_row + 1;
+		item->size = size;
+		dlg_a11y_bounds(item, data->win, row, 0, 1, getmaxx(data->win));
+		/* clicks are relative to the top of the current column */
+		if (click >= 0 && click <= all->use_height) {
+		    dlg_a11y_click(item, (DLGK_MOUSE(2 * KEY_MAX)
+					  + selected * (1 + all->use_height)
+					  + click));
+		}
+		if (index == choice)
+		    current = item;
+	    }
+	}
+	dlg_a11y_end(dlg_a11y_focus(current,
+				    dlg_a11y_buttons(top, buttons, button),
+				    button));
+    }
+}
+
+/*
  * This is an alternate interface to 'buildlist' which allows the application
  * to read the list item states back directly without putting them in the
  * output buffer.
@@ -770,6 +829,7 @@ dlg_buildlist(const char *title,
 	    wmove(dialog, cur_y, cur_x);
 	}
 
+	describe(&all, dialog, title, prompt, cur_item, buttons, button);
 	key = dlg_mouse_wgetch(dialog, &fkey);
 	if (dlg_result_key(key, fkey, &result)) {
 	    if (!dlg_button_key(result, &button, &key, &fkey))
