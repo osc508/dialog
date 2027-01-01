@@ -658,8 +658,8 @@ describe(WINDOW *dialog,
 	int day;
 
 	month->value = dlg_a11y_text(nameOfMonth(current->tm_mon));
-	osc508_set_number(month, current->tm_mon + 1, 1, MAX_MONTHS);
-	osc508_set_number(year, current->tm_year + 1900, 1, 9999);
+	dlg_a11y_number(month, current->tm_mon + 1, 1, MAX_MONTHS);
+	dlg_a11y_number(year, current->tm_year + 1900, 1, 9999);
 
 	grid->label = dlg_a11y_text(_("Day"));
 	grid->cols = MAX_DAYS;

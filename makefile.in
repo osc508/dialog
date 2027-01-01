@@ -192,7 +192,8 @@ HDRS = \
 	dlg_colors.h \
 	dlg_config.h \
 	dlg_keys.h \
-	osc508.h
+	osc508.h \
+	osc508_curses.h
 
 ALL		= $(LIB) $(PROG)
 
@@ -207,7 +208,7 @@ all	:: $(ALL)
 @LIBTOOL_MAKE@uninstall	:: uninstall-lib
 
 dialog$o \
-$(OBJECTS) : $(srcdir)/dialog.h $(srcdir)/dlg_keys.h $(srcdir)/dlg_a11y.h $(srcdir)/osc508.h dlg_config.h VERSION
+$(OBJECTS) : $(srcdir)/dialog.h $(srcdir)/dlg_keys.h $(srcdir)/dlg_a11y.h $(srcdir)/osc508.h $(srcdir)/osc508_curses.h dlg_config.h VERSION
 
 $(PROG) : $(LIB) dialog$o
 	$(LINK) -o $@ dialog$o -L. -l@PACKAGE@ $(CFLAGS) $(LDFLAGS) $(LIBS)

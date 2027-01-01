@@ -23,32 +23,21 @@
 #include <dlg_keys.h>
 #include <dlg_a11y.h>
 
-#include <wchar.h>
-
 /*
  * The terminal's messages are mixed with what the user types.  ncurses can
  * tell them apart, if the way in which they begin is defined as a key.
  */
 #if defined(NCURSES_VERSION) && defined(NCURSES_EXT_FUNCS)
 #define USE_OSC508 1
+#include <osc508_curses.h>
 #else
 #define USE_OSC508 0
 #endif
 
-/* far from the codes which ncurses assigns to extended keys */
-#define KEY_CSI_MESSAGE	(KEY_MAX + 0x1000)
-#define KEY_OSC_MESSAGE	(KEY_MAX + 0x1001)
-
-#define CSI_MESSAGE	"\033[?"
-#define OSC_MESSAGE	"\033]508;"
-
-#define MESSAGE_TIMEOUT 1000	/* msecs to wait for the rest of a message */
 #define SUPPORT_TIMEOUT 500	/* msecs to wait for an answer */
 #define DEMAND_TIMEOUT	100	/* msecs to wait for a screen reader */
 
 #define NO_CODE		(-1)
-
-#define MAX_LABEL	1000	/* bytes, to fit into one announcement */
 
 typedef struct {
     DLG_A11Y *node;
@@ -56,6 +45,7 @@ typedef struct {
     int click;			/* what dlg_mouse_wgetch() returns for these */
     int up;
     int down;
+    double number;		/* see dlg_a11y_number() */
 } PART;
 
 struct _dlg_a11y_tree {
@@ -127,84 +117,30 @@ forget_focus(void)
 }
 
 /*
- * Convert a string to UTF-8, without control characters or dialog's own color
- * escapes.
+ * Convert a string to UTF-8 on one line, without dialog's own color escapes.
  */
 static char *
-to_utf8(const char *string, bool escapes, bool lines)
+one_line(const char *string)
 {
-    size_t have = (string != NULL) ? strlen(string) : 0;
-    char *result = dlg_malloc(char, (3 * have) + 5);
-    char *d = result;
-    mbstate_t state;
+    char *plain = dlg_strclone((string != NULL) ? string : "");
+    char *result;
 
-    assert_ptr(result, "to_utf8");
-    memset(&state, 0, sizeof(state));
-    while (have != 0) {
-	wchar_t wide = 0;
-	unsigned long ch;
-	size_t len;
+    if (dialog_vars.colors) {
+	const char *s = plain;
+	char *d = plain;
 
-	if (escapes && have > 2 && string[0] == '\\' && string[1] == 'Z') {
-	    string += 3;
-	    have -= 3;
-	    continue;
+	while (*s != '\0') {
+	    if (s[0] == '\\' && s[1] == 'Z' && s[2] != '\0')
+		s += 3;
+	    else
+		*d++ = *s++;
 	}
-	len = mbrtowc(&wide, string, have, &state);
-	if (len == 0 || len > have) {
-	    memset(&state, 0, sizeof(state));
-	    len = 1;
-	    ch = 0xfffd;
-	} else {
-	    ch = (unsigned long) wide;
-	}
-	string += len;
-	have -= len;
-
-	if (ch == '\n' && lines) {
-	    ;
-	} else if (ch == '\n' || ch == TAB) {
-	    ch = ' ';
-	} else if (ch < 32 || (ch >= 127 && ch < 160)) {
-	    continue;
-	} else if ((ch >= 0xd800 && ch < 0xe000) || ch > 0x10ffff) {
-	    ch = 0xfffd;
-	}
-
-	if (ch < 0x80) {
-	    *d++ = (char) ch;
-	} else if (ch < 0x800) {
-	    *d++ = (char) (0xc0 | (ch >> 6));
-	    *d++ = (char) (0x80 | (ch & 0x3f));
-	} else if (ch < 0x10000) {
-	    *d++ = (char) (0xe0 | (ch >> 12));
-	    *d++ = (char) (0x80 | ((ch >> 6) & 0x3f));
-	    *d++ = (char) (0x80 | (ch & 0x3f));
-	} else {
-	    *d++ = (char) (0xf0 | (ch >> 18));
-	    *d++ = (char) (0x80 | ((ch >> 12) & 0x3f));
-	    *d++ = (char) (0x80 | ((ch >> 6) & 0x3f));
-	    *d++ = (char) (0x80 | (ch & 0x3f));
-	}
+	*d = '\0';
     }
-    *d = '\0';
-    return result;
-}
-
-/* Trim blanks from both ends, and reduce those between words to one. */
-static void
-trim_blanks(char *string)
-{
-    char *d = string;
-    const char *s;
-
-    for (s = string; *s != '\0'; ++s) {
-	if (*s != ' ' || (d != string && d[-1] != ' '))
-	    *d++ = *s;
-    }
-    if (d != string && d[-1] == ' ')
-	--d;
-    *d = '\0';
+    result = osc508_utf8(plain);
+    assert_ptr(result, "one_line");
+    free(plain);
+    return osc508_one_line(result);
 }
 
 /*
@@ -214,10 +150,9 @@ trim_blanks(char *string)
 const char *
 dlg_a11y_text(const char *string)
 {
-    char *copy = to_utf8(string, dialog_vars.colors, FALSE);
+    char *copy = one_line(string);
     const char *result = NULL;
 
-    trim_blanks(copy);
     if (*copy != '\0')
 	result = osc508_text(making->tree, "%s", copy);
     free(copy);
@@ -256,6 +191,7 @@ dlg_a11y_add(DLG_A11Y * parent, enum osc508_role role, const char *name, int ind
     part->click = NO_CODE;
     part->up = NO_CODE;
     part->down = NO_CODE;
+    part->number = 0;
     return part->node;
 }
 
@@ -359,6 +295,34 @@ dlg_a11y_bounds(DLG_A11Y * node, WINDOW *win, int y, int x, int height, int widt
     if (y >= 0 && x >= 0 && height > 0 && width > 0) {
 	osc508_set_bounds(node, getbegx(win) + x, getbegy(win) + y, width, height);
     }
+}
+
+/*
+ * Name the main part of a widget after its prompt, or its title if there is
+ * none.
+ */
+void
+dlg_a11y_name(DLG_A11Y * node)
+{
+    const char *key = dlg_a11y_key("prompt");
+
+    if (find_part(making, NULL, key) == NULL)
+	key = dlg_a11y_key("title");
+    if (find_part(making, NULL, key) != NULL) {
+	node->labelled_by[0] = key;
+    } else {
+	node->label = dlg_a11y_text(dialog_vars.backtitle);
+    }
+}
+
+/*
+ * Set the number which a part shows, and its range.
+ */
+void
+dlg_a11y_number(DLG_A11Y * node, int number, int low, int high)
+{
+    find_part(making, node, NULL)->number = number;
+    osc508_set_number(node, number, low, high);
 }
 
 /*
@@ -499,18 +463,6 @@ dlg_a11y_lines(DLG_A11Y * parent, WINDOW *win, int rows, bool changes)
     (void) wmove(win, save_y, save_x);
 }
 
-static int
-count_utf8(const char *string)
-{
-    int result = 0;
-
-    for (; *string != '\0'; ++string) {
-	if ((UCH(*string) & 0xc0) != 0x80)
-	    ++result;
-    }
-    return result;
-}
-
 /*
  * Describe the text which the user is editing, and where the cursor is in it.
  * Like dlg_edit_string(), that counts bytes.  Screen readers count characters.
@@ -521,18 +473,20 @@ dlg_a11y_edit(DLG_A11Y * node, const char *string, int chr_offset, bool hidden)
     if (hidden) {
 	node->secret = 1;
     } else {
-	char *copy = to_utf8(string, FALSE, node->multiline);
+	char *copy = osc508_utf8(string);
 
+	assert_ptr(copy, "dlg_a11y_edit");
 	node->value = osc508_text(making->tree, "%s", copy);
 	free(copy);
 	if (chr_offset >= 0) {
 	    char *before = dlg_strclone(string);
-	    int caret;
+	    long caret;
 
 	    if (chr_offset < (int) strlen(before))
 		before[chr_offset] = '\0';
-	    copy = to_utf8(before, FALSE, node->multiline);
-	    caret = count_utf8(copy);
+	    copy = osc508_utf8(before);
+	    assert_ptr(copy, "dlg_a11y_edit");
+	    caret = osc508_code_points(copy, strlen(copy));
 	    osc508_set_selection(node, caret, caret);
 	    free(copy);
 	    free(before);
@@ -556,7 +510,7 @@ dlg_a11y_focus(DLG_A11Y * item, DLG_A11Y * button, int selected)
 	const char *now = osc508_text(making->tree, "%s %d %g",
 				      key_of(item),
 				      (int) item->checked,
-				      item->num);
+				      find_part(making, item, NULL)->number);
 
 	if (last_item == NULL || strcmp(last_item, now)) {
 	    on_button = FALSE;
@@ -637,8 +591,7 @@ dlg_a11y_open(void)
 			fileno(dialog_state.screen_output),
 			&options);
     if (client != NULL) {
-	(void) define_key(CSI_MESSAGE, KEY_CSI_MESSAGE);
-	(void) define_key(OSC_MESSAGE, KEY_OSC_MESSAGE);
+	osc508_curses_start();
 	osc508_start(client);
     }
 #endif
@@ -668,33 +621,7 @@ dlg_a11y_message(WINDOW *win, int key)
 {
     bool result = FALSE;
 #if USE_OSC508
-    const char *start = ((key == KEY_CSI_MESSAGE)
-			 ? CSI_MESSAGE
-			 : ((key == KEY_OSC_MESSAGE)
-			    ? OSC_MESSAGE
-			    : NULL));
-
-    if (start != NULL) {
-	result = TRUE;
-	if (client != NULL) {
-	    enum osc508_input found = osc508_feed(client, start, strlen(start));
-	    int save = wgetdelay(win);
-	    int later = ERR;
-
-	    wtimeout(win, MESSAGE_TIMEOUT);
-	    while (found == OSC508_INPUT_PARTIAL && (key = wgetch(win)) != ERR) {
-		if (key >= KEY_MIN) {
-		    later = key;	/* the window was resized */
-		} else {
-		    char ch = (char) key;
-		    found = osc508_feed(client, &ch, 1);
-		}
-	    }
-	    wtimeout(win, save);
-	    if (later != ERR)
-		(void) ungetch(later);
-	}
-    }
+    result = (client != NULL && osc508_curses_key(client, win, key));
 #else
     (void) win;
     (void) key;
@@ -706,28 +633,12 @@ dlg_a11y_message(WINDOW *win, int key)
  * Have something said, in pieces which are short enough for one announcement.
  */
 static void
-say(char *string)
+say(const char *string)
 {
-    while (*string != '\0') {
-	size_t len = strlen(string);
-	char save;
+    char part[OSC508_PART_SIZE];
 
-	if (len > MAX_LABEL) {	/* continue after a space, if there is one */
-	    len = MAX_LABEL;
-	    while (len > 1 && string[len] != ' ')
-		--len;
-	    if (len <= 1) {
-		len = MAX_LABEL;
-		while ((UCH(string[len]) & 0xc0) == 0x80)
-		    --len;
-	    }
-	}
-	save = string[len];
-	string[len] = '\0';
-	(void) osc508_announce(client, string, OSC508_PRIORITY_POLITE);
-	string[len] = save;
-	string += len;
-    }
+    while (osc508_next_part(&string, part))
+	(void) osc508_announce(client, part, OSC508_PRIORITY_POLITE);
 }
 
 /*
@@ -862,9 +773,8 @@ dlg_a11y_announce(WINDOW *win, const char *title, const char *string)
 	parts[0] = title;
 	parts[1] = string;
 	for (n = 0; n < 2; ++n) {
-	    char *copy = to_utf8(parts[n], dialog_vars.colors, FALSE);
+	    char *copy = one_line(parts[n]);
 
-	    trim_blanks(copy);
 	    say(copy);
 	    free(copy);
 	}

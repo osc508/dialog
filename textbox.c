@@ -470,7 +470,7 @@ describe(MY_OBJ * obj, WINDOW *dialog, const char *title, int button, bool chang
     if (top != NULL) {
 	DLG_A11Y *page = dlg_a11y_add(top, OSC508_ROLE_DOCUMENT, "page", -1);
 
-	top->described_by[0] = "page";
+	top->described_by[0] = dlg_a11y_key("page");
 	page->label = dlg_a11y_text(title);
 	dlg_a11y_bounds(page, obj->text, 0, 0,
 			getmaxy(obj->text), getmaxx(obj->text));

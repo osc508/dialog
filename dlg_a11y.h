@@ -68,6 +68,8 @@ extern void dlg_a11y_lines(DLG_A11Y * /*parent*/, WINDOW * /*win*/, int /*rows*/
 extern const char *dlg_a11y_text(const char * /*string*/);
 extern void dlg_a11y_edit(DLG_A11Y * /*node*/, const char * /*string*/, int /*chr_offset*/, bool /*hidden*/);
 extern void dlg_a11y_bounds(DLG_A11Y * /*node*/, WINDOW * /*win*/, int /*y*/, int /*x*/, int /*height*/, int /*width*/);
+extern void dlg_a11y_name(DLG_A11Y * /*node*/);
+extern void dlg_a11y_number(DLG_A11Y * /*node*/, int /*number*/, int /*low*/, int /*high*/);
 extern void dlg_a11y_click(DLG_A11Y * /*node*/, int /*code*/);
 extern void dlg_a11y_steps(DLG_A11Y * /*node*/, int /*up*/, int /*down*/);
 extern DLG_A11Y *dlg_a11y_focus(DLG_A11Y * /*item*/, DLG_A11Y * /*button*/, int /*selected*/);

@@ -158,7 +158,7 @@ describe(ALL_DATA * data,
 	DLG_A11Y *current = NULL;
 	int i;
 
-	list->labelled_by[0] = dlg_a11y_key("prompt");
+	dlg_a11y_name(list);
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;
 	    DLG_A11Y *item = dlg_a11y_item(list, OSC508_ROLE_OPTION,

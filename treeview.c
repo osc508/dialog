@@ -137,6 +137,27 @@ print_list(ALL_DATA * data,
 }
 
 /*
+ * Find the place of an item among those which have the same parent.
+ */
+static void
+count_siblings(ALL_DATA * data, int item, long * pos, long * size)
+{
+    int depth = data->depths[item];
+    int n;
+
+    *pos = 1;
+    for (n = item - 1; n >= 0 && data->depths[n] >= depth; --n) {
+	if (data->depths[n] == depth)
+	    ++*pos;
+    }
+    *size = *pos;
+    for (n = item + 1; n < data->item_no && data->depths[n] >= depth; ++n) {
+	if (data->depths[n] == depth)
+	    ++*size;
+    }
+}
+
+/*
  * Describe the widget to screen readers.
  */
 static void
@@ -156,7 +177,7 @@ describe(ALL_DATA * data,
 	DLG_A11Y *current = NULL;
 	int i;
 
-	tree->labelled_by[0] = dlg_a11y_key("prompt");
+	dlg_a11y_name(tree);
 	tree->multiselectable = data->is_check;
 	for (i = 0; i < max_choice && i + scrollamt < data->item_no; ++i) {
 	    int ii = i + scrollamt;
@@ -170,8 +191,7 @@ describe(ALL_DATA * data,
 		item->description = dlg_a11y_text(data_item->help);
 	    item->checked = OSC508_BOOL(data_item->state != 0);
 	    item->level = data->depths[ii] + 1;
-	    item->pos = ii + 1;
-	    item->size = data->item_no;
+	    count_siblings(data, ii, &item->pos, &item->size);
 	    dlg_a11y_bounds(item, data->list, i, 0, 1, data->use_width);
 	    dlg_a11y_click(item, DLGK_MOUSE(KEY_MAX) + i);
 	    if (i == choice)

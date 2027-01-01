@@ -122,7 +122,7 @@ describe_box(DLG_A11Y * top, BOX * data, const char *label, int code, bool activ
     DLG_A11Y *result = dlg_a11y_add(top, OSC508_ROLE_SPINBUTTON, "box", code);
 
     result->label = dlg_a11y_text(label);
-    osc508_set_number(result, data->value, 0, data->period - 1);
+    dlg_a11y_number(result, data->value, 0, data->period - 1);
     dlg_a11y_bounds(result, data->window, 0, 0, data->height, data->width);
     dlg_a11y_click(result, DLGK_MOUSE(code));
     if (active)

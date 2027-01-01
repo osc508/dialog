@@ -20,6 +20,7 @@
 #include <sys/select.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <wchar.h>
 
 /* Limits that hold whatever the terminal advertises (§13). */
 #define MAX_DEPTH 64
@@ -83,6 +84,8 @@ static const char *const action_names[] = {
 };
 #define NUMERIC_ACTIONS 12
 
+static const char *const popup_names[] = { NULL, "menu", "listbox", "tree", "grid", "dialog" };
+
 static const char *const live_names[] = { NULL, "off", "polite", "assertive" };
 
 /* What is set in an element's has. */
@@ -93,6 +96,12 @@ enum {
 	HAS_CELL = 1 << 3,
 	HAS_BOUNDS = 1 << 4
 };
+
+/* NULL for one that's left out, or that isn't one. */
+static const char *popup_name(enum osc508_popup popup)
+{
+	return (size_t)popup < COUNT(popup_names) ? popup_names[popup] : NULL;
+}
 
 static const char *role_name(enum osc508_role role)
 {
@@ -412,6 +421,32 @@ struct osc508_element *osc508_add(struct osc508_tree *tree, struct osc508_elemen
 	return &added->element;
 }
 
+/* The tree's own copy of a key, if something inside has it. */
+static const char *shown_key(const struct placed *in, const char *key)
+{
+	const struct placed *child;
+	for (child = in->first; child; child = child->next) {
+		const char *found = child->key && strcmp(child->key, key) == 0 ? child->key : shown_key(child, key);
+		if (found)
+			return found;
+	}
+	return NULL;
+}
+
+const char *osc508_connect_list(struct osc508_element *field, const struct osc508_element *list,
+				const char *current, int at_item)
+{
+	const struct placed *in = (const struct placed *)list;
+	const char *item = in && current ? shown_key(in, current) : NULL;
+	if (field->role == OSC508_ROLE_COMBOBOX)
+		field->expanded = OSC508_BOOL(list);
+	memset(field->controls, 0, sizeof field->controls);
+	if (in)
+		field->controls[0] = in->key;
+	field->active_descendant = at_item ? NULL : item;
+	return at_item && item ? item : ((const struct placed *)field)->key;
+}
+
 const char *osc508_text(struct osc508_tree *tree, const char *format, ...)
 {
 	va_list args;
@@ -431,41 +466,253 @@ const char *osc508_text(struct osc508_tree *tree, const char *format, ...)
 	return text;
 }
 
+char *osc508_utf8(const char *text)
+{
+	size_t left = strlen(text);
+	char *copy = left < SIZE_MAX / 4 ? malloc(4 * left + 1) : NULL;
+	char *to = copy;
+	mbstate_t state;
+
+	if (!copy)
+		return NULL;
+	memset(&state, 0, sizeof state);
+	while (left > 0) {
+		wchar_t wide = 0;
+		size_t length = mbrtowc(&wide, text, left, &state);
+		uint32_t c = (uint32_t)wide;
+		if (length == 0 || length > left) {
+			memset(&state, 0, sizeof state);
+			length = 1;
+			c = 0xfffd;
+		}
+		if (c > 0x10ffff || (c >= 0xd800 && c < 0xe000))
+			c = 0xfffd;
+		to += encode_character(c, to);
+		text += length;
+		left -= length;
+	}
+	*to = '\0';
+	return copy;
+}
+
+static const char *skip_range(const char *s, char from, char to)
+{
+	while (*s >= from && *s <= to)
+		s++;
+	return s;
+}
+
+/*
+ * Where an escape sequence ends, from after its escape character. One that never
+ * ends loses only its first character.
+ */
+static const char *after_escape(const char *start)
+{
+	const char *s;
+	if (*start == '[') {
+		s = skip_range(skip_range(start + 1, '0', '?'), ' ', '/');
+		if (*s >= '@' && *s <= '~')
+			return s + 1;
+	} else if (*start && strchr("]PX^_", *start)) {
+		s = start + strcspn(start, "\a\033");
+		if (*s == '\a')
+			return s + 1;
+		if (*s && s[1] == '\\')
+			return s + 2;
+	}
+	s = skip_range(start, ' ', '/');
+	return *s >= '0' && *s <= '~' ? s + 1 : start;
+}
+
+/* Whether a character is a space, or stands for one in a label. */
+static int is_gap(uint32_t c)
+{
+	return is_control(c, 0) || c == ' ' || c == 0xa0 || c == 0x1680 ||
+	       (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f ||
+	       c == 0x205f || c == 0x3000 || (c >= 0x2500 && c <= 0x259f);
+}
+
+char *osc508_one_line(char *text)
+{
+	const unsigned char *s;
+	const char *from = text;
+	char *to = text;
+
+	while (*from) {
+		if (*from == '\033' && after_escape(from + 1) > from + 1)
+			from = after_escape(from + 1);
+		else
+			*to++ = *from++;
+	}
+	*to = '\0';
+
+	to = text;
+	for (s = (const unsigned char *)text; *s;) {
+		const unsigned char *word = s, *end = s;
+		uint32_t first = 0;
+		int length = 0;
+		while (*s) {
+			uint32_t c = next_character(&s);
+			if (is_gap(c))
+				break;
+			if (!length++)
+				first = c;
+			end = s;
+		}
+		if (!length || (length == 1 && first >= 0x2800 && first <= 0x28ff))
+			continue;
+		if (to > text)
+			*to++ = ' ';
+		memmove(to, word, (size_t)(end - word));
+		to += end - word;
+	}
+	*to = '\0';
+	return text;
+}
+
+int osc508_next_part(const char **text, char part[OSC508_PART_SIZE])
+{
+	static const char spaces[] = "\t\n\v\f\r ";
+	const char *start = *text;
+	size_t length, end, cut;
+
+	for (;;) {
+		length = strlen(start);
+		if (!length) {
+			*text = start;
+			return 0;
+		}
+		if (length < OSC508_PART_SIZE) {
+			memcpy(part, start, length + 1);
+			*text = start + length;
+			return 1;
+		}
+		end = MAX_TEXT;
+		while (end > MAX_TEXT - 4 && ((unsigned char)start[end] & 0xc0) == 0x80)
+			end--;
+		cut = end;
+		if (!strchr(spaces, start[end])) {
+			size_t line = end, space = end;
+			while (line > 0 && start[line - 1] != '\n')
+				line--;
+			while (space > 0 && !strchr(spaces, start[space - 1]))
+				space--;
+			if (line > MAX_TEXT / 2)
+				cut = line - 1;
+			else if (space > 0)
+				cut = space - 1;
+		}
+		length = cut;
+		while (length > 0 && strchr(spaces, start[length - 1]))
+			length--;
+		memcpy(part, start, length);
+		part[length] = '\0';
+		start += cut;
+		start += strspn(start, spaces);
+		if (length) {
+			*text = start;
+			return 1;
+		}
+	}
+}
+
+long osc508_code_points(const char *text, size_t bytes)
+{
+	const unsigned char *s = (const unsigned char *)text;
+	long count = 0;
+	while (*s && (size_t)(s - (const unsigned char *)text) < bytes) {
+		next_character(&s);
+		count++;
+	}
+	return count;
+}
+
+size_t osc508_byte_index(const char *text, long code_points)
+{
+	const unsigned char *s = (const unsigned char *)text;
+	while (*s && code_points-- > 0)
+		next_character(&s);
+	return (size_t)(s - (const unsigned char *)text);
+}
+
 void osc508_set_number(struct osc508_element *e, double num, double min, double max)
 {
-	e->has |= HAS_NUMBER;
-	e->num = num;
-	e->min = min;
-	e->max = max;
+	e->priv.has |= HAS_NUMBER;
+	e->priv.num = num;
+	e->priv.min = min;
+	e->priv.max = max;
 }
 
 void osc508_set_step(struct osc508_element *e, double step)
 {
-	e->has |= HAS_STEP;
-	e->step = step;
+	e->priv.has |= HAS_STEP;
+	e->priv.step = step;
 }
 
 void osc508_set_selection(struct osc508_element *e, long anchor, long caret)
 {
-	e->has |= HAS_SELECTION;
-	e->anchor = anchor;
-	e->caret = caret;
+	e->priv.has |= HAS_SELECTION;
+	e->priv.anchor = anchor;
+	e->priv.caret = caret;
 }
 
 void osc508_set_cell(struct osc508_element *e, long row, long col)
 {
-	e->has |= HAS_CELL;
-	e->row = row;
-	e->col = col;
+	e->priv.has |= HAS_CELL;
+	e->priv.row = row;
+	e->priv.col = col;
 }
 
 void osc508_set_bounds(struct osc508_element *e, int col, int row, int cols, int rows)
 {
-	e->has |= HAS_BOUNDS;
-	e->bounds[0] = col;
-	e->bounds[1] = row;
-	e->bounds[2] = cols;
-	e->bounds[3] = rows;
+	e->priv.has |= HAS_BOUNDS;
+	e->priv.bounds[0] = col;
+	e->priv.bounds[1] = row;
+	e->priv.bounds[2] = cols;
+	e->priv.bounds[3] = rows;
+}
+
+/* Where a span of cells ends. */
+static long long span_end(int start, int length)
+{
+	return (long long)start + length;
+}
+
+void osc508_clip_bounds(struct osc508_element *e, int col, int row, int cols, int rows)
+{
+	const int *b = e->priv.bounds;
+	int left, top;
+	long long right, bottom;
+	if (!(e->priv.has & HAS_BOUNDS))
+		return;
+	left = b[0] > col ? b[0] : col;
+	top = b[1] > row ? b[1] : row;
+	right = span_end(b[0], b[2]) < span_end(col, cols) ? span_end(b[0], b[2]) : span_end(col, cols);
+	bottom = span_end(b[1], b[3]) < span_end(row, rows) ? span_end(b[1], b[3]) : span_end(row, rows);
+	if (right > left && bottom > top)
+		osc508_set_bounds(e, left, top, (int)(right - left), (int)(bottom - top));
+	else
+		e->priv.has &= ~(unsigned)HAS_BOUNDS;
+}
+
+void osc508_union_bounds(struct osc508_element *e, int col, int row, int cols, int rows)
+{
+	const int *b = e->priv.bounds;
+	int left, top;
+	long long right, bottom, width, height;
+	if (cols <= 0 || rows <= 0)
+		return;
+	if (!(e->priv.has & HAS_BOUNDS) || b[2] <= 0 || b[3] <= 0) {
+		osc508_set_bounds(e, col, row, cols, rows);
+		return;
+	}
+	left = b[0] < col ? b[0] : col;
+	top = b[1] < row ? b[1] : row;
+	right = span_end(b[0], b[2]) > span_end(col, cols) ? span_end(b[0], b[2]) : span_end(col, cols);
+	bottom = span_end(b[1], b[3]) > span_end(row, rows) ? span_end(b[1], b[3]) : span_end(row, rows);
+	width = right - left;
+	height = bottom - top;
+	osc508_set_bounds(e, left, top, width < INT_MAX ? (int)width : INT_MAX, height < INT_MAX ? (int)height : INT_MAX);
 }
 
 /* Whether the element's value can have more than one line. */
@@ -481,8 +728,17 @@ static int has_lines(const struct osc508_element *e)
  */
 static int is_field(const struct osc508_element *e)
 {
-	return e->role == OSC508_ROLE_TEXTBOX || e->role == OSC508_ROLE_SEARCHBOX || (e->has & HAS_SELECTION) ||
-	       ((e->actions & OSC508_ACTION_SET_VALUE) && !(e->has & HAS_NUMBER));
+	return e->role == OSC508_ROLE_TEXTBOX || e->role == OSC508_ROLE_SEARCHBOX || (e->priv.has & HAS_SELECTION) ||
+	       ((e->actions & OSC508_ACTION_SET_VALUE) && !(e->priv.has & HAS_NUMBER));
+}
+
+/*
+ * Whether the element has a value to send. For most elements an empty one is
+ * none, but an empty status says that there's no message now.
+ */
+static int has_value(const struct osc508_element *e)
+{
+	return (e->value && (*e->value || e->role == OSC508_ROLE_STATUS)) || is_field(e);
 }
 
 /* Sessions */
@@ -1504,16 +1760,16 @@ static enum osc508_error make_form(const struct osc508_client *s, struct name *n
 	if (!e->secret) { /* or its value, or how long it is, would get out (§12.3) */
 		const char *value = e->value ? e->value : "";
 		long length = 0;
-		if (*value || is_field(e)) {
+		if (has_value(e)) {
 			put_field(&b, "value");
 			length = put_text(&b, value, MAX_VALUE, form->lines);
 		}
-		if (e->has & HAS_SELECTION) {
-			put_field(&b, "sel");
+		if (e->priv.has & HAS_SELECTION) {
+			put_field(&b, "selection");
 			puts_to(&b, "{\"anchor\":");
-			put_integer(&b, (unsigned long)clamp(e->anchor, 0, length));
+			put_integer(&b, (unsigned long)clamp(e->priv.anchor, 0, length));
 			puts_to(&b, ",\"focus\":");
-			put_integer(&b, (unsigned long)clamp(e->caret, 0, length));
+			put_integer(&b, (unsigned long)clamp(e->priv.caret, 0, length));
 			puts_to(&b, "}");
 		}
 	}
@@ -1559,33 +1815,34 @@ static enum osc508_error make_form(const struct osc508_client *s, struct name *n
 	put_state(&b, "checked", e->checked);
 	put_state(&b, "expanded", e->expanded);
 	put_state(&b, "pressed", e->pressed);
+	put_text_field(&b, "has_popup", popup_name(e->has_popup));
 	put_flag(&b, "busy", e->busy);
 	put_flag(&b, "disabled", e->disabled);
 	put_flag(&b, "required", e->required);
 	put_flag(&b, "invalid", e->invalid);
-	put_flag(&b, "protected", e->secret);
+	put_flag(&b, "secret", e->secret);
 	put_flag(&b, "multiline", e->multiline);
 	put_flag(&b, "multiselectable", e->multiselectable);
 	put_flag(&b, "readonly", e->readonly);
-	if (e->has & HAS_NUMBER) {
-		put_real(&b, "num", e->num);
-		put_real(&b, "min", e->min);
-		put_real(&b, "max", e->max);
+	if (e->priv.has & HAS_NUMBER) {
+		put_real(&b, "num", e->priv.num);
+		put_real(&b, "min", e->priv.min);
+		put_real(&b, "max", e->priv.max);
 	}
-	if (e->has & HAS_STEP)
-		put_real(&b, "step", e->step);
+	if (e->priv.has & HAS_STEP)
+		put_real(&b, "step", e->priv.step);
 	put_count(&b, "pos", e->pos);
 	put_count(&b, "size", e->size);
 	put_count(&b, "level", e->level);
 	put_count(&b, "rows", e->rows);
 	put_count(&b, "cols", e->cols);
-	if ((e->has & HAS_CELL) && e->row >= 0) {
+	if ((e->priv.has & HAS_CELL) && e->priv.row >= 0) {
 		put_field(&b, "row");
-		put_integer(&b, (unsigned long)e->row);
+		put_integer(&b, (unsigned long)e->priv.row);
 	}
-	if ((e->has & HAS_CELL) && e->col >= 0) {
+	if ((e->priv.has & HAS_CELL) && e->priv.col >= 0) {
 		put_field(&b, "col");
-		put_integer(&b, (unsigned long)e->col);
+		put_integer(&b, (unsigned long)e->priv.col);
 	}
 	if (e->live > OSC508_LIVE_UNSET && (size_t)e->live < COUNT(live_names)) {
 		put_field(&b, "live");
@@ -1598,16 +1855,16 @@ static enum osc508_error make_form(const struct osc508_client *s, struct name *n
 	put_related(s, &b, "controls", e->controls);
 	active = find_in_tree(s, e->active_descendant);
 	if (active) {
-		put_field(&b, "active");
+		put_field(&b, "active_descendant");
 		put_integer(&b, active->id);
 	}
-	if (e->has & HAS_BOUNDS) {
+	if (e->priv.has & HAS_BOUNDS) {
 		/* Without the part above or to the left of the screen (§7.5). */
-		long col = clamp(e->bounds[0], 0, MAX_CELLS), row = clamp(e->bounds[1], 0, MAX_CELLS);
+		long col = clamp(e->priv.bounds[0], 0, MAX_CELLS), row = clamp(e->priv.bounds[1], 0, MAX_CELLS);
 		char text[80];
 		snprintf(text, sizeof text, "[%ld,%ld,%ld,%ld]", col, row,
-			 clamp((long)e->bounds[0] + e->bounds[2] - col, 0, MAX_CELLS),
-			 clamp((long)e->bounds[1] + e->bounds[3] - row, 0, MAX_CELLS));
+			 clamp((long)e->priv.bounds[0] + e->priv.bounds[2] - col, 0, MAX_CELLS),
+			 clamp((long)e->priv.bounds[1] + e->priv.bounds[3] - row, 0, MAX_CELLS));
 		put_field(&b, "bounds");
 		puts_to(&b, text);
 	}
@@ -2022,7 +2279,7 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 		puts_to(b, "  ");
 	puts_to(b, role_name(e->role));
 	put_quoted(b, "", e->label);
-	if ((e->value && *e->value) || (!e->secret && is_field(e))) {
+	if (e->secret ? e->value && *e->value : has_value(e)) {
 		put_word(b, "value=");
 		length = put_text(b, e->value && !e->secret ? e->value : "", MAX_VALUE, has_lines(e));
 	}
@@ -2038,6 +2295,10 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 	put_checked(b, "pressed=", e->pressed);
 	if (e->expanded != OSC508_UNSET)
 		put_word(b, e->expanded == OSC508_TRUE ? "expanded" : "collapsed");
+	if (popup_name(e->has_popup)) {
+		put_word(b, "has_popup=");
+		puts_to(b, popup_name(e->has_popup));
+	}
 	if (e->busy)
 		put_word(b, "busy");
 	if (e->disabled)
@@ -2047,7 +2308,7 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 	if (e->invalid)
 		put_word(b, "invalid");
 	if (e->secret)
-		put_word(b, "protected");
+		put_word(b, "secret");
 	if (e->multiselectable)
 		put_word(b, "multiselectable");
 	if (e->readonly)
@@ -2056,9 +2317,9 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 		put_word(b, "level=");
 		put_integer(b, (unsigned long)e->level);
 	}
-	if ((e->has & HAS_NUMBER) && isfinite(e->num)) {
+	if ((e->priv.has & HAS_NUMBER) && isfinite(e->priv.num)) {
 		put_word(b, "num=");
-		put_number(b, e->num);
+		put_number(b, e->priv.num);
 	}
 	if (e->pos > 0) {
 		put_word(b, "");
@@ -2069,9 +2330,9 @@ static void put_format(struct buffer *b, const struct osc508_tree *tree, const s
 		else
 			puts_to(b, "?");
 	}
-	if ((e->has & HAS_SELECTION) && !e->secret) {
+	if ((e->priv.has & HAS_SELECTION) && !e->secret) {
 		put_word(b, "caret=");
-		put_integer(b, (unsigned long)clamp(e->caret, 0, length));
+		put_integer(b, (unsigned long)clamp(e->priv.caret, 0, length));
 	}
 	for (i = 0; i < (int)COUNT(action_names); i++) {
 		if (!(e->actions & 1u << i) || (1 << i) == OSC508_ACTION_CUSTOM)

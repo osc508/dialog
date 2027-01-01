@@ -198,7 +198,7 @@ dialog_pause(const char *title,
 		DLG_A11Y *current = dlg_a11y_buttons(top, buttons, MAX(button, 0));
 
 		gauge->label = dlg_a11y_text(_("Seconds left"));
-		osc508_set_number(gauge, seconds, 0, seconds_orig);
+		dlg_a11y_number(gauge, seconds, 0, seconds_orig);
 		dlg_a11y_bounds(gauge, dialog, gauge_y + MARGIN, 4,
 				1, width - 2 * (3 + MARGIN));
 		dlg_a11y_end((current != NULL) ? current : gauge);

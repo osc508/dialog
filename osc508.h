@@ -3,7 +3,8 @@
  *
  * OSC 508 is a draft escape sequence protocol that lets a terminal program
  * describe its interface using semantics similar to ARIA alongside each frame
- * it draws. This follows draft 0.3.18, https://osc508.github.io/spec/, and §
+ * it draws. This follows draft 0.3.26,
+ * https://osc508.github.io/specification/0.3.26/, and §
  * refers to its sections.
  *
  * Copy osc508.h and osc508.c into your program. They need C99, POSIX and
@@ -77,12 +78,20 @@ enum {
  */
 enum osc508_state {
 	OSC508_UNSET,
+	OSC508_TRUE, /* 1, so that a comparison that is true says so */
 	OSC508_FALSE,
-	OSC508_TRUE,
-	OSC508_MIXED /* for checked only */
+	/*
+	 * For checked only. It is only for a checkbox or menuitemcheckbox that
+	 * stands for several others, when only some of them are checked (§7.3).
+	 * Terminals take it for false on a radio, menuitemradio or switch.
+	 */
+	OSC508_MIXED
 };
 
-/* OSC508_TRUE or OSC508_FALSE. */
+/*
+ * OSC508_TRUE or OSC508_FALSE. Use this for a condition: without it, a false one
+ * is OSC508_UNSET.
+ */
 #define OSC508_BOOL(condition) ((condition) ? OSC508_TRUE : OSC508_FALSE)
 
 /* What a tree does to the terminal's own text (§11.3). */
@@ -95,6 +104,16 @@ enum osc508_presentation {
 enum osc508_priority {
 	OSC508_PRIORITY_POLITE,   /* once the screen reader has finished speaking */
 	OSC508_PRIORITY_ASSERTIVE /* right away */
+};
+
+/* What an element opens (§7.3). */
+enum osc508_popup {
+	OSC508_POPUP_UNSET,
+	OSC508_POPUP_MENU,
+	OSC508_POPUP_LISTBOX,
+	OSC508_POPUP_TREE,
+	OSC508_POPUP_GRID,
+	OSC508_POPUP_DIALOG
 };
 
 /* How changes to an element are announced (§7.4). */
@@ -124,8 +143,9 @@ struct osc508_element {
 	/*
 	 * The element's text. An empty one is sent for a textbox, a searchbox, and
 	 * an element with a caret or with OSC508_ACTION_SET_VALUE and no number.
-	 * A combobox that the user types in needs one of those, or the terminal
-	 * takes it for one that only opens a menu.
+	 * A combobox that the user types in needs one of those last two, or the
+	 * terminal takes it for one that only opens a menu. An empty one is sent for
+	 * a status too, unless it's NULL.
 	 */
 	const char *value;
 	const char *description;
@@ -137,13 +157,32 @@ struct osc508_element {
 	size_t custom_action_count;
 
 	enum osc508_state selected, checked, expanded, pressed;
+	/*
+	 * What it opens, such as a menu for a button that opens one. expanded says
+	 * whether that's open now.
+	 */
+	enum osc508_popup has_popup;
 
 	/* True or false. */
 	unsigned busy : 1;
+	/*
+	 * Can't be used now. Only for a button, link, checkbox, switch, radio,
+	 * radiogroup, textbox, searchbox, combobox, listbox, option, slider,
+	 * spinbutton, scrollbar, menu, menubar, menuitem, menuitemcheckbox,
+	 * menuitemradio, tablist, tab, tree, treeitem, grid, row, gridcell,
+	 * columnheader, rowheader, group, toolbar, or a separator that can have
+	 * the focus (§7.3).
+	 */
 	unsigned disabled : 1;
+	/*
+	 * Has to be filled in. Only for a checkbox, switch, radiogroup, textbox,
+	 * searchbox, combobox, listbox, tree, spinbutton, gridcell, columnheader
+	 * or rowheader (§7.3). A choice between radio buttons is required as a
+	 * whole, so set it on the radiogroup and not on each radio.
+	 */
 	unsigned required : 1;
 	unsigned invalid : 1;
-	/* "protected" in the protocol, which is a keyword in C++. Its value is never sent. */
+	/* Holds a secret, such as a password. Its value is never sent. */
 	unsigned secret : 1;
 	unsigned multiline : 1;
 	unsigned multiselectable : 1;
@@ -165,12 +204,17 @@ struct osc508_element {
 	const char *controls[4];
 	const char *active_descendant;
 
-	/* Set these with the functions below, because they can be zero. */
-	unsigned has;
-	double num, min, max, step;
-	long row, col;
-	long anchor, caret;
-	int bounds[4];
+	/*
+	 * Private. The functions below set these, because zero doesn't leave them
+	 * out.
+	 */
+	struct {
+		unsigned has;
+		double num, min, max, step;
+		long row, col;
+		long anchor, caret;
+		int bounds[4];
+	} priv;
 };
 
 /*
@@ -180,7 +224,10 @@ struct osc508_element {
 void osc508_set_number(struct osc508_element *, double num, double min, double max);
 /* How much the number changes at a time. */
 void osc508_set_step(struct osc508_element *, double step);
-/* A caret, or a selection from anchor to caret, in code points into value. */
+/*
+ * A caret, or a selection from anchor to caret, in code points into value.
+ * osc508_code_points counts them.
+ */
 void osc508_set_selection(struct osc508_element *, long anchor, long caret);
 /* A place in a table or grid, counted from 0. -1 leaves either out. */
 void osc508_set_cell(struct osc508_element *, long row, long col);
@@ -190,6 +237,17 @@ void osc508_set_cell(struct osc508_element *, long row, long col);
  * reading, so give it to the focused element and to those that take actions.
  */
 void osc508_set_bounds(struct osc508_element *, int col, int row, int cols, int rows);
+/*
+ * Cuts the element's bounds to a rectangle, such as the screen or the window
+ * that it's in. If no cell of them is inside, the element has no bounds.
+ */
+void osc508_clip_bounds(struct osc508_element *, int col, int row, int cols, int rows);
+/*
+ * Makes the element's bounds the smallest rectangle around them and this one,
+ * such as for a label and the field next to it. One without cells doesn't
+ * count, and an element without bounds gets this one.
+ */
+void osc508_union_bounds(struct osc508_element *, int col, int row, int cols, int rows);
 
 /* The program's whole interface, as it is on screen now. */
 struct osc508_tree {
@@ -228,13 +286,69 @@ void osc508_set_region(struct osc508_tree *, int rows, int cursor);
  * in the whole tree. An element without one is named after its parent and place
  * in it, and so is one whose key is already taken. The key is copied.
  *
+ * Items in a list need a key. Without one, an item that scrolls into another's
+ * place looks like the same item with a new label (§7.2).
+ *
  * This never returns NULL. If there's no memory, publishing the tree says so.
  */
 struct osc508_element *osc508_add(struct osc508_tree *, struct osc508_element *parent,
 				  enum osc508_role, const char *key);
 
+/*
+ * Connects a text field to the list that it filters (§7.10), and gives the key
+ * to use as the tree's focus. Call it after adding the list's items.
+ *
+ * The list is NULL while it isn't showing. current is the key of the item that
+ * Enter would choose, or NULL. at_item is whether the user went to that item,
+ * such as with the arrow keys. It has to be 0 again as soon as a key edits the
+ * text or moves the caret, because screen readers only echo typing while the
+ * field has the focus.
+ *
+ * This sets the field's controls and active_descendant, and expanded if it's a
+ * combobox. An item that isn't in the list doesn't count. The field and the list
+ * need keys. The key it gives lasts as long as the tree.
+ */
+const char *osc508_connect_list(struct osc508_element *field, const struct osc508_element *list,
+				const char *current, int at_item);
+
 /* Text that lasts as long as the tree, as printf makes it. Never NULL. */
 const char *osc508_text(struct osc508_tree *, const char *format, ...) OSC508_PRINTF(2, 3);
+
+/*
+ * A copy of text in UTF-8, from the encoding of the user's locale. Every string
+ * that this library takes has to be UTF-8, and the text that a curses program
+ * draws may not be. What isn't text becomes U+FFFD. The caller frees it. Returns
+ * NULL without memory for it. The program has to have called setlocale.
+ */
+char *osc508_utf8(const char *text);
+
+/*
+ * Makes UTF-8 text one line in place, for a label, and returns it. It takes out
+ * what only means something to the eye: colors and other escape sequences, box
+ * drawing and blocks, a braille pattern on its own, which is a frame of a
+ * spinner, and the spaces and line breaks that line things up.
+ */
+char *osc508_one_line(char *text);
+
+/* The size of a buffer for any part that osc508_next_part gives. */
+#define OSC508_PART_SIZE 1025
+
+/*
+ * Splits text into parts that each fit into one label or one announcement, which
+ * are cut off otherwise. It splits at line ends or spaces if it can, and drops
+ * the spaces there. Each call writes one part and moves *text past it. It
+ * returns 0 if there are none left.
+ *
+ *	char part[OSC508_PART_SIZE];
+ *	while (osc508_next_part(&text, part))
+ *		osc508_announce(client, part, OSC508_PRIORITY_POLITE);
+ */
+int osc508_next_part(const char **text, char part[OSC508_PART_SIZE]);
+
+/* How many code points are in the first bytes of UTF-8 text. */
+long osc508_code_points(const char *text, size_t bytes);
+/* How many bytes the first code points of UTF-8 text take. */
+size_t osc508_byte_index(const char *text, long code_points);
 
 /* Something a screen reader or another consumer asked the program to do. */
 struct osc508_action {
